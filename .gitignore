@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test/
+*.env
+.env*
+season-*/
+world-*/
+data/
+deployed.json
+viewer3d.src.html

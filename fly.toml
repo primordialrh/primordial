@@ -1,0 +1,35 @@
+# Primordial on Fly.io: one machine runs the sequencer and serves the site and the public world data.
+# Secrets (set with `fly secrets set`, never in this file): RPC_URL, SEQUENCER_KEY, RECORD, TOKEN.
+app = "primordial-rh"
+primary_region = "iad"
+
+[build]
+
+[env]
+  DATA_DIR = "/data/world-age-1"
+  PORT = "8080"
+  CANONICAL_HOST = "primordialrh.com"
+  SHOW_TOKEN = "1"
+  TRADE_URL = "https://ponsfamily.com/launchpad/0x8737ca3d8395833124253c6657b296d8086b639e"
+
+[mounts]
+  source = "primordial_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"   # the world must never sleep
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

@@ -1,0 +1,181 @@
+<body>
+<div id="loading">Seeding the primordial soup…</div>
+
+<style>
+  .top { position: sticky; top: 0; z-index: 20; background: rgba(5,5,7,0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--edge2); }
+  .row1 { height: var(--topH); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 20px; padding: 0 24px; }
+  .logo { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+  .logo b { font: 600 24px/1 var(--serif); letter-spacing: -0.01em; text-shadow: 0 0 16px rgba(255,43,214,0.35); }
+  .logo em { display: block; font: italic 400 13px/1 var(--prose); color: var(--muted); margin-top: 4px; }
+  .clock { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+  .clock svg { flex: none; }
+  .clock .d { font: 400 21px/1 var(--serif); }
+  .clock .d small { font: 400 12px var(--sans); color: var(--dim); margin-left: 4px; }
+  .clock .e { font: italic 400 13px/1.25 var(--prose); color: var(--muted); }
+  .clock .e b { color: var(--cyan); font-weight: 400; }
+  .r1 { display: flex; justify-content: flex-end; align-items: center; gap: 20px; }
+  .nav { display: flex; gap: 16px; font: 400 15px var(--prose); color: var(--muted); }
+  .nav a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  /* the field log: live readings written under the exhibit */
+  .vrow { position: relative; height: var(--logH); display: flex; align-items: center; gap: 0; padding: 0 4px; overflow: hidden; border-bottom: 1px solid var(--edge); }
+  .vrow .flabel { font: italic 400 15px var(--prose); color: var(--muted); padding-right: 16px; margin-right: 4px; border-right: 1px solid var(--edge); white-space: nowrap; flex: none; display: flex; align-items: center; gap: 8px; }
+  .vital { display: flex; align-items: baseline; gap: 7px; padding: 0 14px; white-space: nowrap; flex: none; border-right: 1px dotted var(--edge2); }
+  .vital:last-of-type { border-right: 0; }
+  .vital span { font: italic 400 13.5px var(--prose); color: var(--muted); text-transform: lowercase; }
+  .vital b { font: 500 13.5px var(--mono); }
+  .vital svg { width: 46px; height: 14px; align-self: center; }
+  .live { display: inline-flex; align-items: center; gap: 7px; font: 500 11px var(--mono); letter-spacing: 0.12em; color: var(--coral); }
+  .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--coral); box-shadow: 0 0 10px var(--coral); animation: breathe 2.2s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: 0.3; } }
+  .alert { position: absolute; inset: 0; display: none; align-items: center; gap: 12px; padding: 0 8px; background: var(--bg); animation: rise .45s ease-out; white-space: nowrap; overflow: hidden; }
+  .alert .t { font: italic 400 21px var(--serif); }
+  .alert .b { font: 400 15px var(--prose); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .official { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 4px; border: 1px solid rgba(255,225,77,0.45); background: var(--gold-bg); color: #FFE14D; font: 500 13px var(--sans); white-space: nowrap; }
+  .proofv b { font: 500 13px var(--mono); color: #FFE14D; transition: color .3s, background .3s; border-radius: 3px; padding: 0 3px; }
+  .proofv.pulse b { background: rgba(255,225,77,0.22); }
+  .vrow.alerting .alert { display: flex; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (max-width: 1180px) { .nav { display: none; } }
+  @media (max-width: 720px) { :root { --pad: 8px; } .row1 { grid-template-columns: 1fr auto; padding: 0 12px; } .logo em { display: none; } .r1 { display: none; } .clock { justify-content: flex-end; } .vrow { overflow-x: auto; scrollbar-width: none; } .alert .b { display: none; } }
+</style>
+<header class="top" id="top">
+  <div class="row1">
+    <a class="logo" href="#world" aria-label="Primordial">
+      <img src="logo-96.png" width="40" height="40" alt="" style="border-radius:50%;display:block;box-shadow:0 0 14px rgba(255,43,214,.45)">
+      <span><b>Primordial</b><em>a living world, kept alive by its holders</em></span>
+    </a>
+    <div class="clock" title="Age I progress">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="rgba(255,255,255,0.105)" stroke-width="2.5"/><circle id="ring" cx="20" cy="20" r="16" fill="none" stroke="#FF2BD6" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="100.5" stroke-dashoffset="100.5" transform="rotate(-90 20 20)"/><circle cx="20" cy="20" r="3" fill="#FFE14D"/></svg>
+      <div><div class="d"><span id="sDay">Day 0</span><small id="sAge">Age I</small></div><div class="e">Era · <b id="sEra">The Soup</b></div></div>
+    </div>
+    <div class="r1">
+      <nav class="nav"><a href="#vitals">Vitals</a><a href="#climate">Climate</a><a href="#lines">Lines</a><a href="#feeds">Feeds</a><a href="#lineage">Lineage</a><a href="#bestiary">Bestiary</a><a href="#minds">Minds</a><a href="#season">Ages</a><a href="#physics">Physics</a><a href="#proof">Proof</a><a href="#engine">Engine</a></nav>
+      <button class="cta" id="more">Open the journal</button>
+    </div>
+  </div>
+  <div class="tokbar" id="tokbar" hidden>
+    <span class="tk-ca" id="tkCa"><i>CA</i><code id="tkAddr">drops on X</code><button id="tkCopy" type="button" hidden>Copy</button></span>
+    <a id="tkChart" target="_blank" rel="noopener" hidden>Chart</a>
+    <a id="tkBuy" class="buy" target="_blank" rel="noopener" hidden>Buy</a>
+    <a href="https://x.com/primordialrh" target="_blank" rel="noopener" class="x" aria-label="Primordial on X"><svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23 22h-6.1l-4.8-6.3L6.6 22H3.5l7.3-8.3L1 2h6.2l4.4 5.8L18.9 2zm-1.1 18h1.7L6.3 3.9H4.5L17.8 20z"/></svg><span>@primordialrh</span></a>
+  </div>
+</header>
+<style>
+  .tokbar { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; padding: 7px 16px; border-top: 1px solid var(--edge); font: 400 13px var(--prose); color: var(--muted); }
+  .tokbar[hidden] { display: none; }
+  .tokbar .tk-ca { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+  .tokbar i { font: 500 10.5px var(--mono); letter-spacing: 0.14em; color: var(--gold); font-style: normal; }
+  .tokbar code { font: 400 12.5px var(--mono); color: var(--text); white-space: nowrap; }
+  .tokbar code .s { display: none; }
+  .tokbar button, .tokbar a { all: unset; box-sizing: border-box; height: 24px; font: 500 11.5px var(--mono); letter-spacing: 0.06em; color: var(--text); background: none; border: 1px solid var(--edge2); border-radius: 2px; padding: 2px 9px; line-height: 18px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+  .tokbar button:hover, .tokbar a:hover { border-color: var(--cyan); color: var(--cyan); }
+  .tokbar a.buy { border-color: #FF2BD6; color: #FF2BD6; }
+  .tokbar a.buy:hover { background: rgba(255,43,214,0.12); }
+  .tokbar a[hidden], .tokbar button[hidden] { display: none; }
+  @media (max-width: 720px) { .tokbar { gap: 8px; padding: 6px 8px; } .tokbar code .f { display: none; } .tokbar code .s { display: inline; } .tokbar a.x span { display: none; } }
+</style>
+
+<style>
+  .stage { padding: var(--pad) var(--pad) 0; }
+  .diorama { position: relative; margin: 0; padding: 6px; border: 1px solid #FF2BD6; border-radius: 3px; outline: 1px solid rgba(43,217,255,0.35); outline-offset: 3px; background: var(--glass2); box-shadow: 0 0 24px rgba(255,43,214,0.35), inset 0 0 18px rgba(255,43,214,0.12); }
+  .world { position: relative; height: calc(100vh - var(--topH) - var(--tokH) - var(--logH) - var(--botH) - var(--pad) - 14px); height: calc(100svh - var(--topH) - var(--tokH) - var(--logH) - var(--botH) - var(--pad) - 14px); min-height: 320px; background: #000000; overflow: hidden; touch-action: none; border: 1px solid rgba(255,255,255,0.289); border-radius: 1px; }
+  .world canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  .world canvas.drag { cursor: grabbing; }
+  .world .fx { position: absolute; inset: 0; pointer-events: none; }
+  .flash { background: radial-gradient(circle at 50% 50%, #fff2d8, #ff5a2a 40%, #3a0400 100%); opacity: 0; transition: opacity 2.6s ease-out; }
+  .flash.on { opacity: 0.9; transition: none; }
+  .diorama .tag { position: absolute; top: -1px; right: 22px; transform: translateY(-50%); padding: 1px 10px; background: var(--bg); font: italic 400 13px var(--prose); color: var(--muted); border: 1px solid var(--edge2); border-radius: 2px; z-index: 2; white-space: nowrap; }
+</style>
+<div class="stage">
+<figure class="diorama">
+<span class="tag">Exhibit I · the living world</span>
+<section class="world" id="world" aria-label="The living world">
+  <div class="fx flash" id="flash"></div>
+  <div class="ticker" id="ticker" aria-label="Live trades"></div>
+  <div class="narr" id="narr" aria-live="polite"><span class="nk">The narrator</span><p id="narrP"></p></div>
+</section>
+</figure>
+  <div class="vrow" id="strip">
+    <span class="flabel"><span class="live"><i></i>LIVE</span>Field log</span>
+    <div class="vital"><span>ALIVE</span><b id="sPop">0</b><svg id="spkPop"></svg></div>
+    <div class="vital"><span>SPECIES</span><b id="sSp">0</b><svg id="spkSp"></svg></div>
+    <div class="vital"><span>BIRTHS / DAY</span><b id="sBr">–</b><svg id="spkBr"></svg></div>
+    <div class="vital"><span>DEATHS / DAY</span><b id="sDr">–</b></div>
+    <div class="vital" title="The simulation takes one step every 57.6 seconds"><span>NEXT STEP</span><b id="sTps">–</b></div>
+    <div class="vital"><span>SUN</span><b id="sSun">Dawn</b></div>
+    <div class="vital proofv" id="rootChip" title="SHA-256 fingerprint of the world at the end of the last sealed day"><span>DAY ROOT</span><b id="sRoot">sealing day 0…</b></div>
+    <div class="vital" title="Sunlight from net buying over the last few hours"><span>sunlight</span><b id="sLight">100%</b></div>
+    <div class="vital" title="Holders make the ground fertile"><span>holders</span><b id="sHold">–</b></div>
+    <div class="alert" id="alert"><span class="pill cy" id="ak">New era</span><span class="t" id="at"></span><span class="b" id="ab"></span></div>
+  </div>
+</div>
+
+<style>
+  .console { position: relative; z-index: 10; height: var(--botH); background: transparent; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 24px; align-items: center; padding: 0 calc(var(--pad) + 4px); border-bottom: 1px solid var(--edge2); }
+  .play { display: flex; align-items: center; gap: 10px; }
+  .play #pause { width: 44px; height: 44px; padding: 0; justify-content: center; font-size: 15px; color: #050507; background: linear-gradient(135deg, #FF7AE6, var(--cyan)); border: 0; }
+  .narr { position: absolute; left: 18px; bottom: 16px; max-width: min(540px, calc(100% - 36px)); padding: 11px 16px 12px; border-radius: 2px; background: rgba(13,13,18,0.95); border: 1px solid rgba(255,255,255,0.21); box-shadow: 0 8px 22px -12px rgba(0,0,0,0.5); opacity: 0; transform: translateY(8px); transition: opacity .6s, transform .6s; pointer-events: none; z-index: 3; }
+  .narr.on { opacity: 1; transform: none; }
+  .narr .nk { display: block; font: 500 10px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); margin-bottom: 3px; }
+  .narr p { margin: 0; font: italic 400 18px/1.4 var(--prose); color: #F3F2F7; }
+  .narr p.in { animation: nin .7s ease both; }
+  @keyframes nin { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+  @media (max-width: 680px) { .narr { left: 10px; right: 10px; bottom: 10px; max-width: none; } .narr p { font-size: 15px; } }
+  .tools button.on#dirBtn, .tools button.on#sndBtn { border-color: rgba(255,43,214,0.45); color: var(--cyan); background: var(--cyan-bg); }
+  .livepill { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px 0 14px; border-radius: 4px; border: 1px solid rgba(255,90,31,0.35); background: rgba(255,90,31,0.08); white-space: nowrap; }
+  .livepill b { font: 700 12px var(--mono); letter-spacing: 0.14em; color: var(--coral); }
+  .livepill span.num { font: 500 12px var(--mono); color: var(--muted); }
+  .ldot { width: 8px; height: 8px; border-radius: 50%; background: var(--coral); filter: drop-shadow(0 0 6px var(--coral)); box-shadow: 0 0 0 0 rgba(255,90,31,0.6); animation: lpulse 2s infinite; }
+  @keyframes lpulse { 0% { box-shadow: 0 0 0 0 rgba(255,90,31,0.55); } 70% { box-shadow: 0 0 0 9px rgba(255,90,31,0); } 100% { box-shadow: 0 0 0 0 rgba(255,90,31,0); } }
+  @media (max-width: 680px) { .livepill { height: 38px; padding: 0 12px; } .livepill span.num { display: none; } }
+  .speeds { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: rgba(255,255,255,0.045); border: 1px solid var(--edge); }
+  .speeds button { height: 30px; padding: 0 11px; border: 0; background: transparent; font: 500 12px var(--mono); color: var(--muted); }
+  .speeds button.on { background: var(--cyan-bg); color: var(--cyan); }
+  .tlw { min-width: 0; }
+  .ticker { position: absolute; top: 14px; right: 14px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; pointer-events: none; font: 500 12px 'IBM Plex Mono', monospace; }
+  .ticker div { background: rgba(5,5,7,.72); border: 1px solid rgba(255,255,255,.12); padding: 5px 9px; border-radius: 2px; color: var(--text); white-space: nowrap; transition: opacity 1.2s, transform .35s; backdrop-filter: blur(4px); }
+  .ticker div.b { border-color: rgba(255,225,77,.45); } .ticker div.b b { color: var(--gold); }
+  .ticker div.s { border-color: rgba(255,90,31,.4); } .ticker div.s b { color: var(--coral); }
+  .ticker div.h { border-color: rgba(255,43,214,.6); box-shadow: 0 0 14px rgba(255,43,214,.25); } .ticker div.h b { color: var(--cyan); }
+  .ticker div small { color: var(--muted); margin-left: 6px; }
+  .ticker div.old { opacity: 0; }
+  @media (max-width: 680px) { .ticker { top: 8px; right: 8px; font-size: 11px; } .ticker div:nth-child(n+4) { display: none; } }
+  .tl-head { display: flex; justify-content: space-between; gap: 12px; font: italic 400 14px var(--prose); color: var(--muted); margin-bottom: 8px; white-space: nowrap; overflow: hidden; }
+  .tl-head b { color: var(--text); font: 400 14px var(--prose); font-style: normal; }
+  .tl-head #next { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .tl-head .num { flex: none; }
+  .tl { position: relative; height: 6px; border-radius: 1px; background: rgba(255,255,255,0.075); }
+  .tl .prog { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1px; background: var(--cyan); box-shadow: 0 0 12px rgba(255,43,214,0.7); }
+  .tl .win { position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,0.262); }
+  .tl .win.done { background: var(--cyan); }
+  .tl .evt { position: absolute; top: -5px; width: 2px; height: 18px; margin-left: -1px; border-radius: 2px; background: var(--gold); }
+  .tl .nowm { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--glass2); border: 2px solid var(--cyan); }
+  .tl-foot { display: flex; justify-content: space-between; font: 10px var(--mono); color: var(--dim); margin-top: 6px; }
+  .tools { display: flex; gap: 8px; align-items: center; }
+  .follow { display: none; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 4px; border-radius: 4px; background: var(--glass); border: 1px solid var(--edge); max-width: 270px; }
+  .follow.show { display: flex; }
+  .follow img { width: 54px; height: 40px; border-radius: 8px; background: radial-gradient(circle at 50% 42%, #121219, #0B0B10 80%); flex: none; }
+  .follow .nm { font-family: var(--serif); font-style: italic; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+  .follow .rl { font-size: 11px; color: var(--muted); }
+  .follow button { width: 28px; height: 28px; padding: 0; justify-content: center; }
+  @media (max-width: 1150px) { .tools .lbl { display: none; } .tools button { padding: 0 11px; } }
+  @media (max-width: 860px) { .follow { display: none !important; } }
+  @media (max-width: 680px) { :root { --botH: 116px; } .console { grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 10px 8px; padding: 10px 12px; } .tlw { grid-column: 1 / -1; grid-row: 1; } .play { grid-row: 2; } .tools { grid-row: 2; grid-column: 2; } .tl-head span:last-child { display: none; } .play #pause { width: 38px; height: 38px; } .speeds [data-s="1"] { display: none; } }
+</style>
+<footer class="console" id="console">
+  <div class="play">
+    <div class="livepill" title="The world runs in real time: one simulated day is one real day. Nobody can speed it up."><span class="ldot"></span><b>LIVE</b><span id="liveClock" class="num">–</span></div>
+  </div>
+  <div class="tlw">
+    <div class="tl-head"><span id="next">Next era</span><span class="num"><b id="dayBig">Day 0.0</b> <span id="tlOf">· Age I</span></span></div>
+    <div class="tl" id="tl"></div>
+    <div class="tl-foot"><span>0</span><span>15</span><span>30</span><span>45</span><span>60</span><span>75</span><span>90</span></div>
+  </div>
+  <div class="tools">
+    <div class="follow" id="follow"></div>
+    <button id="dirBtn" class="on" title="The director camera finds the action. Drag or zoom to take over; it resumes after a minute.">🎥 <span class="lbl" id="dirLbl">Director</span></button>
+    <button id="sndBtn" title="Ambient sound and creature calls">♪ <span class="lbl" id="sndLbl">Sound off</span></button>
+    <button id="overview" title="See the whole world">◎ <span class="lbl">Overview</span></button>
+    <button id="qual" title="Rendering quality">✧ <span class="lbl" id="qualLbl">High</span></button>
+    <div class="official" title="There is one world. Everyone watches the same one, and it never ends.">◉ <span class="lbl">One world · no end</span></div>
+  </div>
+</footer>

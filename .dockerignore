@@ -1,0 +1,12 @@
+# keep secrets, media and dev files out of the image
+server.env
+*.env
+.env*
+node_modules
+media
+brand
+brand-final
+parts
+contracts
+*.md
+.git

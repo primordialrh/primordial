@@ -1,0 +1,31 @@
+{
+  "name": "primordial",
+  "version": "1.0.0",
+  "description": "A living world on Robinhood Chain, kept alive by its holders: real-time evolution with daily on-chain proofs.",
+  "main": "engine.js",
+  "scripts": {
+    "build": "node build.js",
+    "rehearse": "node rehearse.js 1500",
+    "verify": "node verify.js",
+    "test:contracts": "node contracts/test/run.js",
+    "test:policy": "node sequencer/test-policy.js",
+    "sequencer:rehearse": "node sequencer/sequencer.js --simulate --days 12 --gas 0.02,0.02,6,6,6,6,40,40,40,40,40,40,0.3",
+    "sequencer": "node sequencer/sequencer.js --data ./world-age-1",
+    "test:feed": "node sequencer/test-feed.js",
+    "test:adapter": "node contracts/test/run-adapter.js",
+    "deploy": "node contracts/deploy.js",
+    "verify:live": "node verify-live.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "ethers": "^6.17.0",
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "@ethereumjs/common": "^4.4.0",
+    "@ethereumjs/util": "^9.1.0",
+    "@ethereumjs/vm": "^8.1.0",
+    "solc": "0.8.24"
+  },
+  "homepage": "https://primordialrh.com"
+}

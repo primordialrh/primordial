@@ -1,0 +1,406 @@
+<style>
+  .report { position: relative; isolation: isolate; }
+  .report::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0.5; pointer-events: none;
+    background: radial-gradient(1200px 600px at 85% 0%, rgba(255,43,214,0.08), transparent 70%), radial-gradient(900px 500px at 0% 40%, rgba(123,97,255,0.06), transparent 70%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='640' height='420' viewBox='0 0 640 420'><g fill='none' stroke='%234CC9F0' stroke-opacity='0.09' stroke-width='1'><path d='M0 60 C120 20 220 110 340 70 S540 20 640 60'/><path d='M0 100 C130 60 230 150 350 110 S550 60 640 100'/><path d='M0 140 C140 100 240 190 360 150 S560 100 640 140'/><path d='M0 210 C110 250 260 170 380 220 S560 260 640 210'/><path d='M0 250 C120 290 270 210 390 260 S570 300 640 250'/><path d='M0 290 C130 330 280 250 400 300 S580 340 640 290'/><path d='M0 360 C150 330 250 400 370 370 S540 330 640 360'/><path d='M0 400 C160 370 260 440 380 410 S550 370 640 400'/></g></svg>"); }
+  .layout { max-width: 1320px; margin: 0 auto; padding: 0 max(3vw, 16px); display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 44px; }
+  .index { position: sticky; top: calc(var(--topH) + 40px); align-self: start; margin-top: 96px; }
+  .index .h { font-family: var(--serif); font-style: italic; font-size: 18px; color: var(--muted); margin-bottom: 14px; }
+  .index a { display: grid; grid-template-columns: 34px 1fr; align-items: baseline; padding: 8px 10px; margin-left: -10px; border-radius: 10px; color: var(--muted); font-size: 14px; font-weight: 500; transition: background .15s, color .15s; }
+  .index a .rn { font-family: var(--serif); font-size: 13px; color: var(--dim); }
+  .index a:hover { color: var(--text); background: rgba(255,255,255,0.045); }
+  .index a.cur { color: var(--text); background: rgba(255,43,214,0.1); }
+  .index a.cur .rn { color: var(--gold); }
+  .index .mini { margin-top: 22px; padding: 14px; border-radius: var(--r); background: var(--glass); border: 1px solid var(--edge); font-size: 12px; color: var(--muted); }
+  .index .mini b { display: block; font: 500 22px var(--mono); color: var(--text); }
+  @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } .index { display: none; } }
+  .plate { padding: 96px 0 8px; }
+  .plate .no { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; color: var(--gold); }
+  .plate .no::before { content: ""; width: 26px; height: 1px; background: var(--gold); }
+  .plate h2 { font-family: var(--serif); font-weight: 400; font-size: clamp(34px, 4vw, 52px); line-height: 1.05; letter-spacing: -0.02em; margin: 12px 0 12px; max-width: 18ch; }
+  .plate h2 em { color: var(--cyan); }
+  .plate .lede { color: var(--muted); max-width: 62ch; margin: 0 0 26px; font: 400 18px/1.55 var(--prose); }
+  .gl { background: var(--glass); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: 0 1px 0 rgba(255,255,255,0.038), 0 12px 28px -22px rgba(255,255,255,0.3); overflow: hidden; }
+  .gh { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--edge); font-size: 13px; font-weight: 600; flex-wrap: wrap; }
+  .gh .s { color: var(--muted); font-weight: 500; }
+  .kg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .kg > div { padding: 16px 18px; border-radius: var(--r); background: var(--glass); border: 1px solid var(--edge); position: relative; overflow: hidden; }
+  .kg > div::after { content: none; }
+  .kg span { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .kg b { display: block; font-family: var(--serif); font-weight: 400; font-size: 38px; line-height: 1.1; margin: 4px 0 2px; }
+  .kg small { font-size: 12px; color: var(--dim); }
+  .kg small.up { color: var(--cyan); } .kg small.down { color: var(--coral); }
+  @media (max-width: 760px) { .kg { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .row2 { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  @media (max-width: 980px) { .row2 { grid-template-columns: 1fr; } }
+  .fig { position: relative; height: 280px; }
+  .fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 500; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .split { padding: 18px; }
+  .split .big { font-family: var(--serif); font-size: 58px; line-height: 1; }
+  .split .stack { display: flex; height: 12px; margin: 18px 0 12px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,0.06); }
+  .split .stack i { display: block; height: 100%; }
+  .split .rows div { display: grid; grid-template-columns: 12px 1fr auto 56px; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.053); font-size: 13px; }
+  .split .rows div:last-child { border-bottom: 0; }
+  .split .rows i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  .split .rows b { text-align: right; font: 500 13px var(--mono); }
+  .feeds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 980px) { .feeds { grid-template-columns: 1fr; } }
+  .feed { height: 380px; overflow-y: auto; padding: 6px 12px 12px; }
+  .fr { display: grid; grid-template-columns: 14px 1fr auto; gap: 12px; padding: 10px 6px; border-bottom: 1px solid rgba(255,255,255,0.053); align-items: center; font-size: 13px; }
+  .fr:last-child { border-bottom: 0; }
+  .fr .sw { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
+  .fr i { font-family: var(--serif); font-size: 16px; color: var(--text); }
+  .fr .h { color: var(--dim); font: 11px var(--mono); }
+  .fr .w { color: var(--dim); font: 11px var(--mono); white-space: nowrap; }
+  .fr .k { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; margin-right: 6px; }
+  .tree { position: relative; height: 520px; }
+  .tree svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mindchart { padding: 8px 18px 6px; } .mindchart svg { display: block; width: 100%; height: 260px; }
+  .mindbox { margin: 14px 0 6px; padding-top: 12px; border-top: 1px solid var(--edge); }
+  .mindbox .rh { font: 600 10px var(--mono); letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+  .mindbox .rh .mut { text-transform: none; letter-spacing: 0; font: italic 400 13px var(--prose); margin-left: 6px; }
+  .mindbox svg { display: block; width: 100%; height: auto; margin: 6px 0 4px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .mbar { display: grid; grid-template-columns: 160px minmax(0, 1fr) 46px; gap: 10px; align-items: center; font-size: 12.5px; margin: 5px 0; }
+  .mbar .tr { position: relative; height: 6px; background: rgba(255,255,255,0.08); border-radius: 1px; }
+  .mbar .tr b { position: absolute; top: 0; bottom: 0; background: var(--cyan); box-shadow: 0 0 8px rgba(255,43,214,0.5); }
+  .mbar .tr i { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+  .mbar .v { font: 12px var(--mono); text-align: right; color: var(--muted); }
+  .kg.kg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* phones: side-by-side panels stack, readings go two-up, label/value rows stack */
+  @media (max-width: 900px) {
+    .row2 { grid-template-columns: minmax(0, 1fr) !important; }
+    .kg.kg3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fn { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .fn .g { text-align: left; }
+  }
+  .chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .char { display: grid; grid-template-columns: 92px minmax(0, 1fr); border-radius: var(--r); background: var(--glass); border: 1px solid var(--edge); overflow: hidden; }
+  .char img { width: 92px; height: 100%; min-height: 150px; object-fit: contain; padding: 6px; box-sizing: border-box; background: radial-gradient(circle at 50% 42%, #121219, #0B0B10 75%); }
+  .char .cbody { padding: 14px 14px 14px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .crole { font: 600 10px var(--mono); letter-spacing: 0.14em; color: var(--gold); text-transform: uppercase; }
+  .cname { font: 400 22px/1.1 var(--serif); }
+  .csp { font-size: 13px; color: var(--muted); margin-top: -2px; }
+  .cline { font-size: 13px; color: var(--text); }
+  .cbio { font: italic 400 14px/1.45 var(--prose); color: var(--muted); flex: 1; }
+  .char .vbtn { align-self: flex-start; margin-top: 6px; }
+  .guide { margin: 10px 0 4px; font: 400 16.5px/1.55 var(--prose); color: var(--text); }
+  .rise { margin: 12px 0 4px; } .rise .rh, .fline .fh { font: 600 10px var(--mono); letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; margin-right: 8px; }
+  .rise svg { display: block; width: 100%; height: 70px; margin-top: 6px; border-radius: 8px; background: rgba(3,3,4,0.5); }
+  .fline { margin: 12px 0 4px; display: grid; gap: 8px; font-size: 13px; }
+  .fline .fl { display: inline-block; font-family: var(--serif); font-style: italic; color: var(--muted); cursor: pointer; padding: 1px 0; }
+  .fline .fl.alive { color: var(--cyan); }
+  .fline .fl:hover { text-decoration: underline; }
+  .fline i { color: var(--dim); font-style: normal; margin: 0 6px; }
+  .detail { display: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-bottom: 16px; }
+  .detail.show { display: grid; }
+  .detail .pic { position: relative; background: radial-gradient(circle at 50% 42%, #121219, #0B0B10 75%); }
+  .detail .pic img { width: 100%; height: 100%; min-height: 320px; object-fit: contain; display: block; }
+  .detail .pic .hex { position: absolute; left: 14px; bottom: 12px; font: 11px var(--mono); color: var(--muted); background: rgba(5,5,7,0.6); padding: 4px 8px; border-radius: 6px; }
+  .detail .info { padding: 22px 24px; }
+  .detail h3 { font-family: var(--serif); font-weight: 400; font-style: italic; font-size: 38px; line-height: 1.05; margin: 8px 0 6px; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+  .facts div { padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.06); }
+  .facts span { font-size: 11px; color: var(--dim); font-weight: 600; display: block; }
+  .facts b { font: 500 15px var(--mono); }
+  .gene { display: grid; grid-template-columns: 74px 1fr 40px; gap: 12px; align-items: center; font-size: 12px; padding: 4px 0; }
+  .gene .tr { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.075); position: relative; overflow: hidden; }
+  .gene .tr b { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: linear-gradient(90deg, #6E9A72, var(--cyan)); }
+  .gene .v { text-align: right; font: 11px var(--mono); color: var(--muted); }
+  .acts { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+  @media (max-width: 860px) { .detail { grid-template-columns: 1fr; } .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .card { border-radius: var(--r); background: var(--glass); border: 1px solid var(--edge); overflow: hidden; cursor: pointer; transition: transform .2s, border-color .2s; }
+  .card:hover { transform: translateY(-3px); border-color: var(--edge2); }
+  .card.sel { border-color: rgba(255,43,214,0.7); box-shadow: 0 0 0 3px rgba(255,43,214,0.15); }
+  .card .im { position: relative; background: radial-gradient(circle at 50% 42%, #121219, #0B0B10 80%); }
+  .card img { width: 100%; aspect-ratio: 4 / 3; display: block; object-fit: contain; }
+  .card .id { position: absolute; left: 10px; top: 10px; font: 10px var(--mono); color: var(--muted); background: rgba(5,5,7,0.6); padding: 3px 7px; border-radius: 6px; }
+  .card .bd { padding: 12px 14px 14px; }
+  .card .nm { font-family: var(--serif); font-size: 20px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .tg { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0 10px; min-height: 24px; }
+  .card .mt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font: 13px var(--mono); }
+  .card .mt span { display: block; font: 600 10px var(--sans); color: var(--dim); }
+  .lb { padding: 6px 0 10px; }
+  .lb .r { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 18px; border-top: 1px solid rgba(255,255,255,.06); cursor: pointer; }
+  .lb .r:hover { background: rgba(255,43,214,.06); }
+  .lb .r i { color: var(--dim); font-style: normal; font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+  .lb .r span { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--ink); }
+  .lb .r small { display: block; color: var(--muted); font-size: 11px; font-family: 'IBM Plex Sans', sans-serif; }
+  .lb .r b { font-family: 'IBM Plex Mono', monospace; color: var(--gold); font-weight: 500; }
+  .lb .empty { padding: 14px 18px; }
+  .linecard { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+  .linecard div { border: 1px solid rgba(255,255,255,.1); padding: 10px 12px; border-radius: 3px; }
+  .linecard span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .linecard b { font: 500 20px 'IBM Plex Mono', monospace; color: var(--ink); }
+  @media (max-width: 900px) { .linecard { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  .season-wrap { padding: 20px 22px 6px; }
+  .track { position: relative; height: 96px; }
+  .track .base { position: absolute; left: 0; right: 0; top: 44px; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.075); }
+  .track .fill { position: absolute; left: 0; top: 44px; height: 4px; border-radius: 99px; background: linear-gradient(90deg, #6E9A72, var(--cyan)); box-shadow: 0 0 12px rgba(255,43,214,0.5); }
+  .track .w { position: absolute; top: 36px; height: 20px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.038); }
+  .track .w.done { border-color: rgba(255,43,214,0.6); background: rgba(255,43,214,0.16); }
+  .track .w.open { border-color: rgba(255,225,77,0.7); background: rgba(255,225,77,0.14); }
+  .track .e { position: absolute; top: 26px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 10px rgba(255,225,77,0.6); }
+  .track .en { position: absolute; top: 0; font-size: 11px; font-weight: 600; color: var(--gold); transform: translateX(-50%); white-space: nowrap; }
+  .track .en.alt { top: 64px; }
+  .track:has(.en.alt) .lab { top: 82px; }
+  .track:has(.en.alt) { height: 104px; }
+  @media (max-width: 640px) { .track .lab.minor { display: none; } }
+  .track .lab { position: absolute; top: 66px; font: 10px var(--mono); color: var(--dim); transform: translateX(-50%); }
+  .eras { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; margin-top: 14px; }
+  .era { padding: 16px 18px; border-radius: var(--r); background: var(--glass); border: 1px solid var(--edge); }
+  .era .t1 { display: flex; justify-content: space-between; gap: 8px; font: 11px var(--mono); color: var(--dim); margin-bottom: 8px; flex-wrap: wrap; align-items: center; }
+  .era h4 { margin: 0 0 4px; font-family: var(--serif); font-weight: 400; font-size: 22px; }
+  .era p { margin: 0; color: var(--muted); font-size: 13px; }
+  .era.ev { border-color: rgba(255,225,77,0.25); background: linear-gradient(160deg, rgba(255,225,77,0.08), var(--glass) 60%); }
+  .era.ev h4 { color: var(--gold); }
+  .pipe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .pipe > div { padding: 20px; border-radius: var(--r); background: var(--glass); border: 1px solid var(--edge); position: relative; overflow: hidden; }
+  .pipe .ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: rgba(255,43,214,0.1); border: 1px solid rgba(255,43,214,0.25); margin-bottom: 14px; }
+  .pipe .n { position: absolute; right: 16px; top: 12px; font-family: var(--serif); font-size: 40px; color: rgba(255,255,255,0.09); }
+  .pipe h4 { font-family: var(--serif); font-weight: 400; font-size: 24px; margin: 0 0 6px; }
+  .pipe p { margin: 0; font-size: 13px; color: var(--muted); }
+  @media (max-width: 980px) { .pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .pipe { grid-template-columns: 1fr; } }
+  table.params { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.params th, table.params td { text-align: left; padding: 11px 18px; border-bottom: 1px solid rgba(255,255,255,0.053); vertical-align: top; }
+  table.params th { font-size: 11px; font-weight: 700; color: var(--dim); letter-spacing: 0.06em; }
+  table.params td:nth-child(1) { font-weight: 600; }
+  table.params td:nth-child(2) { font-family: var(--mono); font-size: 12px; color: var(--cyan); white-space: nowrap; }
+  table.params td:nth-child(3) { color: var(--muted); }
+  table.params tr:last-child td { border-bottom: 0; }
+  @media (max-width: 640px) { table.params td:nth-child(3), table.params th:nth-child(3) { display: none; } }
+  .tele { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .tele > div { padding: 14px 16px; border-radius: 12px; background: var(--glass); border: 1px solid var(--edge); }
+  .tele span { font-size: 11px; font-weight: 600; color: var(--dim); display: block; }
+  .tele b { font: 500 17px var(--mono); }
+  @media (max-width: 980px) { .tele { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .tele { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .filters { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: rgba(255,255,255,0.045); border: 1px solid var(--edge); }
+  .filters button { height: 26px; padding: 0 10px; border: 0; background: transparent; font-size: 12px; color: var(--muted); }
+  .filters button.on { background: var(--cyan-bg); color: var(--cyan); }
+  .log { height: 340px; overflow-y: auto; padding: 4px 12px 12px; }
+  .log .fr { grid-template-columns: 58px 74px 1fr; }
+  .empty { color: var(--dim); padding: 18px 6px; }
+  .closing { margin: 110px auto 0; max-width: 1320px; padding: 0 max(3vw, 16px); }
+  .closing .in { border-radius: 22px; padding: 46px 40px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; align-items: center;
+    background: radial-gradient(600px 280px at 90% 120%, rgba(255,43,214,0.18), transparent 70%), radial-gradient(500px 260px at 0% -20%, rgba(255,225,77,0.12), transparent 70%), var(--glass); border: 1px solid var(--edge); }
+  .closing h3 { font-family: var(--serif); font-weight: 400; font-size: clamp(30px, 3.6vw, 46px); line-height: 1.05; margin: 0 0 10px; }
+  .closing p { margin: 0; color: var(--muted); max-width: 56ch; }
+  @media (max-width: 760px) { .closing .in { grid-template-columns: 1fr; padding: 30px 22px; } }
+  /* proof plate */
+  .flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-bottom: 14px; }
+  .flow > div { position: relative; padding: 18px 18px 18px 18px; border: 1px solid var(--edge); background: var(--glass); }
+  .flow > div:first-child { border-radius: var(--r) 0 0 var(--r); } .flow > div:last-child { border-radius: 0 var(--r) var(--r) 0; }
+  .flow > div + div { border-left: 0; }
+  .flow > div:not(:last-child)::after { content: ""; position: absolute; right: -7px; top: 50%; width: 12px; height: 12px; margin-top: -6px; transform: rotate(45deg); background: #0B0B10; border-top: 1px solid var(--edge); border-right: 1px solid var(--edge); z-index: 2; }
+  .flow .where { font: 600 10px var(--mono); letter-spacing: 0.12em; color: var(--dim); }
+  .flow .where.ch { color: var(--gold); }
+  .flow h4 { margin: 8px 0 6px; font-size: 15px; font-weight: 600; }
+  .flow p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  .flow code { display: block; margin-top: 10px; font: 11px var(--mono); color: var(--cyan); word-break: break-all; }
+  @media (max-width: 1100px) { .flow { grid-template-columns: 1fr; } .flow > div { border-radius: 0 !important; border-left: 1px solid var(--edge) !important; } .flow > div + div { border-top: 0; } .flow > div:first-child { border-radius: var(--r) var(--r) 0 0 !important; } .flow > div:last-child { border-radius: 0 0 var(--r) var(--r) !important; } .flow > div:not(:last-child)::after { right: auto; left: 24px; top: auto; bottom: -7px; transform: rotate(135deg); } }
+  .ledger { overflow-x: auto; padding: 0 18px 4px; }
+  .ledger table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 820px; }
+  .ledger th { text-align: left; font: 600 10px var(--mono); letter-spacing: 0.12em; color: var(--dim); padding: 0 10px 10px 0; border-bottom: 1px solid var(--edge); white-space: nowrap; }
+  .ledger td { padding: 7px 10px 7px 0; border-bottom: 1px solid rgba(255,255,255,0.053); font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+  .ledger td.d { color: var(--text); font-weight: 600; }
+  .ledger td.h { color: var(--cyan); }
+  .ledger tr.cur td { background: rgba(255,43,214,0.04); }
+  .vbtn { height: 26px; padding: 0 11px; font: 600 11px var(--mono); border-radius: 8px; }
+  .gh .vbtn { height: 30px; }
+  .vres { font: 600 11px var(--mono); }
+  .vres.ok { color: #39FF88; } .vres.bad { color: var(--coral); } .vres.run { color: var(--gold); }
+  .vbar { display: inline-block; width: 70px; height: 4px; border-radius: 4px; background: rgba(255,255,255,0.09); vertical-align: middle; margin-right: 8px; overflow: hidden; }
+  .vbar i { display: block; height: 100%; background: var(--gold); }
+  .vlog { margin: 10px 18px 18px; padding: 12px 14px; border-radius: 12px; background: rgba(3,3,4,0.6); border: 1px solid var(--edge); font: 11.5px/1.7 var(--mono); color: var(--muted); min-height: 88px; white-space: pre-wrap; word-break: break-all; }
+  .vlog b { color: var(--text); font-weight: 600; } .vlog .ok { color: #39FF88; } .vlog .bad { color: var(--coral); }
+  .tx .fr { grid-template-columns: 14px 1fr auto; }
+  .tx .m { color: var(--text); font: 600 12px var(--mono); }
+  .tx .a { font: 11px var(--mono); color: var(--dim); }
+  .ctr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+  @media (max-width: 980px) { .ctr { grid-template-columns: 1fr; } }
+  #fnA, #fnB { padding: 2px 18px 16px; }
+  .fn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.053); font-size: 12.5px; }
+  .fn code { font: 12px var(--mono); color: var(--cyan); } .fn span { color: var(--muted); } .fn .g { font: 11px var(--mono); color: var(--dim); text-align: right; white-space: nowrap; }
+  .fn .who { font: 600 10px var(--mono); letter-spacing: 0.08em; padding: 2px 7px; border-radius: 6px; margin-left: 6px; background: rgba(255,255,255,0.06); color: var(--muted); }
+  .proofbox { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 1px dashed rgba(255,225,77,0.35); background: rgba(255,225,77,0.04); font-size: 12.5px; color: var(--muted); }
+  .proofbox b { color: var(--text); } .proofbox code { font: 11px var(--mono); color: var(--gold); word-break: break-all; }
+  .proofbox .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .foot { max-width: 1320px; margin: 0 auto; padding: 30px max(3vw, 16px) 46px; display: flex; justify-content: space-between; gap: 18px; color: var(--dim); font-size: 12px; flex-wrap: wrap; }
+  .foot nav { display: flex; gap: 16px; }
+  .foot a:hover { color: var(--text); }
+</style>
+<main class="report" id="report">
+  <div class="layout">
+    <aside class="index" id="index">
+      <div class="h">The journal</div>
+      <a href="#vitals"><span class="rn">I</span>Vitals</a>
+      <a href="#climate"><span class="rn">II</span>Climate</a>
+      <a href="#lines"><span class="rn">III</span>Lines</a>
+      <a href="#feeds"><span class="rn">IV</span>Feeds</a>
+      <a href="#lineage"><span class="rn">V</span>Lineage</a>
+      <a href="#bestiary"><span class="rn">VI</span>Bestiary</a>
+      <a href="#minds"><span class="rn">VII</span>Minds</a>
+      <a href="#season"><span class="rn">VIII</span>Ages</a>
+      <a href="#physics"><span class="rn">IX</span>Physics</a>
+      <a href="#proof"><span class="rn">X</span>Proof</a>
+      <a href="#engine"><span class="rn">XI</span>Engine</a>
+      <div class="mini"><span id="ixLab1">Days until Age II</span><b id="ixLeft">90.0</b><span id="ixLab2">the world never ends</span></div>
+    </aside>
+    <div>
+      <section class="plate" id="vitals">
+        <div class="no">PLATE I · VITALS</div>
+        <h2>How the world is <em>breathing</em> right now.</h2>
+        <p class="lede">Live readings from the running simulation, sampled every quarter day: how much is alive, how many lineages hold, how lives end, and how the population's body plan is drifting.</p>
+        <div class="kg" id="kg"></div>
+        <div class="row2">
+          <div class="gl"><div class="gh"><span>Population and diversity</span><span class="legend"><span><i style="background:var(--cyan)"></i>Alive</span><span><i style="background:var(--violet)"></i>Species</span><span><i style="background:var(--gold);width:8px;height:8px;transform:rotate(45deg)"></i>World event</span></span></div><div class="fig"><svg id="chartPop"></svg></div></div>
+          <div class="gl split"><div class="mut" style="font-size:13px;font-weight:600">Causes of death</div><div class="big" id="deathBig">0</div><div class="dim" style="font-size:12px">lives ended so far</div><div class="stack" id="deathStack"></div><div class="rows" id="deathRows"></div></div>
+        </div>
+        <div class="gl" style="margin-top:14px"><div class="gh"><span>Trait drift <span class="s">· average across all living creatures</span></span><span class="legend" id="driftLegend"></span></div><div class="fig" style="height:230px"><svg id="chartDrift"></svg></div></div>
+      </section>
+
+      <section class="plate" id="climate">
+        <div class="no">PLATE II · CLIMATE</div>
+        <h2>The token is the sun. <em>Holders keep this world alive.</em></h2>
+        <p class="lede">Every minute the world takes in its own token's trades on Robinhood Chain. Each buy lands as a beam of sunlight the moment it happens, and the world feels it a minute later. Net buying brings sunlight, more holders make the ground fertile, and big moves become weather: blooms, famines, golden ages, die-offs. Selling can hurt the world, but it can never wipe it out: every effect has a floor, and no crash can take life below a protected minimum. Every reading is sealed into that day's proof.</p>
+        <div class="kg kg3" id="ckg"></div>
+        <div class="row2" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)">
+          <div class="gl"><div class="gh"><span>Token and world, hour by hour</span><span class="pill go" id="feedPill">Simulated feed until launch</span></div><div class="mindchart"><svg id="climChart"></svg></div><div class="legend" id="climLegend" style="padding:0 18px 14px;display:flex;gap:14px;flex-wrap:wrap"></div></div>
+          <div class="gl"><div class="gh"><span>Market weather</span><span class="pill" id="mwMeta">–</span></div><div class="feed" id="mktFeed" style="height:330px"></div></div>
+        </div>
+        <div class="gl" style="margin-top:14px"><div class="gh"><span>How the market moves the world</span><span class="pill">Rules · fixed</span></div><div id="climRules" style="padding:2px 18px 16px"></div></div>
+      </section>
+
+
+      <section class="plate" id="lines">
+        <div class="no">PLATE III · LINES</div>
+        <h2>Buy, and something is born. <em>Hold, and it lives.</em></h2>
+        <p class="lede">A single buy of $100 or more puts your wallet in the Hatchery. When your turn comes, a founder hatches into the world: a variant of a living species, coloured by your wallet, with no special powers. Its offspring carry your line. Hold, and your line lives or dies on its own merits. Sell, and it starves.</p>
+        <div class="kg kg3" id="lkg"></div>
+        <div class="row2" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)">
+          <div class="gl"><div class="gh"><span>Find your line</span><span class="pill go">one line per wallet</span></div>
+            <div style="padding:14px 18px 16px"><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="lineQ" spellcheck="false" autocomplete="off" placeholder="0x… your wallet, or the first few characters" style="flex:1;min-width:200px;background:#0b0b12;border:1px solid rgba(255,255,255,.18);color:var(--ink);font:13px 'IBM Plex Mono',monospace;padding:10px 12px;border-radius:3px"><button class="vbtn" id="lineGo">Find</button></div>
+            <div id="lineOut" style="margin-top:14px"></div></div></div>
+          <div class="gl"><div class="gh"><span>The Hatchery</span><span class="pill" id="hatchMeta">–</span></div><div class="feed" id="hatchFeed" style="height:300px"></div></div>
+        </div>
+        <div class="row2" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px">
+          <div class="gl"><div class="gh"><span>Largest lines</span><span class="pill">living members</span></div><div id="lbSize" class="lb"></div></div>
+          <div class="gl"><div class="gh"><span>Oldest lines</span><span class="pill">days alive</span></div><div id="lbAge" class="lb"></div></div>
+          <div class="gl"><div class="gh"><span>Dynasties</span><span class="pill">descendants ever</span></div><div id="lbKids" class="lb"></div></div>
+        </div>
+        <div class="gl" style="margin-top:14px"><div class="gh"><span>How lines work</span><span class="pill">Rules · fixed</span></div><div id="lineRules" style="padding:2px 18px 16px"></div></div>
+      </section>
+
+      <section class="plate" id="feeds">
+        <div class="no">PLATE IV · FEEDS</div>
+        <h2>New kinds, and the <em>hunted</em>.</h2>
+        <p class="lede">A new species splits off when a child's genome drifts far enough from its lineage. Each carries a genome code: eleven traits, two hex digits each. Hunts are sampled as they happen.</p>
+        <div class="feeds">
+          <div class="gl"><div class="gh"><span>Speciations</span><span class="pill cy" id="spRate">–</span></div><div class="feed" id="feedSp"></div></div>
+          <div class="gl"><div class="gh"><span>Hunts and extinctions</span><span class="pill co" id="killRate">–</span></div><div class="feed" id="feedKill"></div></div>
+        </div>
+      </section>
+
+      <section class="plate" id="lineage">
+        <div class="no">PLATE V · LINEAGE</div>
+        <h2>Who came <em>from whom</em>.</h2>
+        <p class="lede">Every lineage that reached a population of 20, with its ancestors. Each bar runs from the day a species arose to the day it died, coloured by its skin while it lives. Hover a bar to name it.</p>
+        <div class="gl"><div class="gh"><span id="treeMeta">–</span><span class="legend"><span><i style="background:var(--cyan)"></i>Living</span><span><i style="background:#262633"></i>Extinct</span></span></div><div class="tree"><svg id="treeSvg"></svg></div></div>
+      </section>
+
+      <section class="plate" id="bestiary">
+        <div class="no">PLATE VI · BESTIARY</div>
+        <h2>The living, <em>largest first</em>.</h2>
+        <p class="lede">Every body here is grown from its genome: legs, wings, eyes, jaws and armour all follow from the numbers. Choose one to read its genome and follow it in the world.</p>
+        <div class="chars" id="chars"></div>
+        <div class="gl detail" id="detail">
+          <div class="pic"><img id="dImg" alt=""><span class="hex" id="dHex"></span></div>
+          <div class="info">
+            <div class="pill cy" id="dLab"></div>
+            <h3 id="dName"></h3>
+            <div class="mut" id="dSub" style="font-size:13px"></div>
+            <p class="guide" id="dGuide"></p>
+            <div class="facts" id="dFacts"></div>
+            <div class="rise"><div class="rh">Rise and fall</div><svg id="dRise" viewBox="0 0 300 70" preserveAspectRatio="none"></svg></div>
+            <div class="fline" id="dLine"></div>
+            <div class="mindbox"><div class="rh">Mind <span class="mut" id="dMindNote"></span></div><div id="dBadges" class="badges"></div><svg id="dBrain" viewBox="0 0 420 230"></svg><div id="dTraitsMind"></div></div>
+            <div id="dGenes"></div>
+            <div class="proofbox" id="dProof"></div>
+            <div class="acts"><button class="cta" id="dFollow">Follow in the world</button><button id="dClose">Close</button></div>
+          </div>
+        </div>
+        <div class="cards" id="grid"></div>
+      </section>
+
+      <section class="plate" id="minds">
+        <div class="no">PLATE VII · MINDS</div>
+        <h2>Nobody trained these minds. <em>They evolved.</em></h2>
+        <p class="lede">Every creature carries a tiny neural network in its genes: twelve senses in, three actions out, four hidden neurons between. It starts with the same simple instincts as its ancestors, and every birth copies it with small random changes. Nothing is ever trained. Whatever behaviour you see below was kept because it helped something survive.</p>
+        <div class="row2" style="grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)">
+          <div class="gl"><div class="gh"><span>How minds have drifted <span class="s">· median of all living brains, 1.0 = original instinct</span></span></div><div class="mindchart"><svg id="mindDrift"></svg></div><div class="legend" id="mindLegend" style="padding:0 18px 14px;display:flex;gap:14px;flex-wrap:wrap"></div></div>
+          <div class="gl"><div class="gh"><span>Discoveries</span><span class="pill" id="discMeta">–</span></div><div class="feed" id="discList" style="height:330px"></div></div>
+        </div>
+      </section>
+
+      <section class="plate" id="season">
+        <div class="no">PLATE VIII · AGES</div>
+        <h2>One world that never ends. <em>Age I</em> is the opening chapter.</h2>
+        <p class="lede">The world runs for as long as it has holders. Its first ninety days are Age I: eleven eras and five catastrophes that take life from soup to minds. On day 90 nothing resets; the same creatures carry straight on into Age II. Each era opens a window of days and unlocks new traits. When inside that window it arrives is up to evolution; if life stalls, selection pressure on the needed trait rises.</p>
+        <div class="gl"><div class="gh"><span>Age I · the opening chapter</span><span class="pill go" id="seasonChip">Day 0 · Age I</span></div><div class="season-wrap"><div class="track" id="track"></div></div></div>
+        <div class="eras" id="eras"></div>
+      </section>
+
+      <section class="plate" id="physics">
+        <div class="no">PLATE IX · PHYSICS</div>
+        <h2>Six rules, <em>run forever</em>.</h2>
+        <p class="lede">The world runs one fixed loop every tick. Nobody chooses what evolves; the parameters below are the whole of its physics.</p>
+        <div class="pipe" id="pipe"></div>
+        <div class="gl" style="margin-top:14px"><div class="gh"><span>Simulation parameters</span><span class="pill">engine.js</span></div><table class="params" id="params"><thead><tr><th>PARAMETER</th><th>VALUE</th><th>WHAT IT DOES</th></tr></thead><tbody></tbody></table></div>
+      </section>
+
+      <section class="plate" id="proof">
+        <div class="no">PLATE X · PROOF OF EVOLUTION</div>
+        <h2>Every day of this world is <em>fingerprinted</em>.</h2>
+        <p class="lede">Each day starts from outside randomness and ends with a SHA-256 hash of the entire world: every creature, genome, food cell and random-number state. The hashes chain together, so changing one tick changes every day after it. Replay any day below in your browser and check that it lands on exactly the same hash.</p>
+        <div class="flow">
+          <div><div class="where ch">ROBINHOOD CHAIN</div><h4>Randomness</h4><p>A VRF delivers fresh, provable randomness for each day before it starts.</p><code id="fVrf">vrf[d]</code></div>
+          <div><div class="where">ENGINE</div><h4>Day seed</h4><p>Previous day's hash and the VRF output are hashed together into the seed.</p><code id="fSeed">sha256(root[d-1] ‖ vrf[d])</code></div>
+          <div><div class="where">ENGINE</div><h4>Simulate</h4><p>The world runs its day. No other input exists: no admin buttons, no hidden dice.</p><code id="fSim">1,500 ticks</code></div>
+          <div><div class="where">ENGINE</div><h4>Fingerprint</h4><p>The full state is hashed, plus Merkle roots of living species and new fossils.</p><code id="fRoot">stateHash · speciesRoot · fossilRoot</code></div>
+          <div><div class="where ch">ROBINHOOD CHAIN</div><h4>Commit</h4><p>FossilRecord stores the roots and recomputes the seed itself, so it can't be swapped.</p><code id="fCommit">FossilRecord.commitDay()</code></div>
+        </div>
+        <div class="kg" id="pkg" style="margin-top:14px"></div>
+        <div class="gl" style="margin-top:14px">
+          <div class="gh"><span>Day ledger <span class="s">· newest first</span></span><span style="display:flex;gap:8px;align-items:center"><span class="pill go">VRF simulated</span><button class="vbtn cta" id="verifyLatest">Verify latest day</button></span></div>
+          <div class="ledger"><table><thead><tr><th>DAY</th><th>SEED</th><th>STATE HASH</th><th>SPECIES ROOT</th><th>FOSSIL ROOT</th><th>ALIVE</th><th>SPECIES</th><th>FOSSILS</th><th>REPLAY</th></tr></thead><tbody id="ledger"></tbody></table></div>
+          <div class="vlog" id="vlog">Pick a day and press Verify. Your browser rebuilds that day's starting world from its checkpoint, derives the seed, runs every tick again, and compares hashes.</div>
+        </div>
+        <div class="row2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+          <div class="gl tx"><div class="gh"><span>Sequencer transactions</span><span class="pill">Simulated · not broadcast</span></div><div class="feed" id="txq" style="height:340px"></div></div>
+          <div class="gl"><div class="gh"><span>Fossil record</span><span class="pill" id="fosMeta">–</span></div><div class="feed" id="fossils" style="height:340px"></div></div>
+        </div>
+        <div class="ctr">
+          <div class="gl"><div class="gh"><span>FossilRecord.sol</span><span class="pill cy" id="testPill">32 / 32 tests passing</span></div><div id="fnA"></div></div>
+          <div class="gl"><div class="gh"><span>SpeciesRegistry.sol</span><span class="pill">Not deployed</span></div><div id="fnB"></div></div>
+        </div>
+      </section>
+
+      <section class="plate" id="engine">
+        <div class="no">PLATE XI · ENGINE</div>
+        <h2>The machine <em>underneath</em>.</h2>
+        <p class="lede">Simulation and renderer, measured live in your browser. In production the world ticks on a sequencer and posts its fingerprint to Robinhood Chain every day; this page then becomes a verifier.</p>
+        <div class="tele" id="tele"></div>
+        <div style="margin-top:14px">
+          <div class="gl"><div class="gh"><span>Nature log</span><span class="filters" id="filters"><button data-f="all" class="on">All</button><button data-f="era">Eras</button><button data-f="event">Events</button><button data-f="extinct">Extinct</button><button data-f="discovery">Minds</button><button data-f="market">Market</button></span></div><div class="log" id="loglist"></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="closing"><div class="in"><div><h3>The world keeps evolving while you read.</h3><p>Nothing here is scripted. One world, running in real time, kept alive by its holders. Go back and see what it has become.</p></div><button class="cta" id="enter">Return to the world ↑</button></div></div>
+  <footer class="foot"><span>Primordial · Age I preview · runs in real time, with no end date. Day seeds use simulated VRF and the token feed is simulated until launch; the contracts are tested but not deployed.</span><nav><a href="#vitals">Vitals</a><a href="#climate">Climate</a><a href="#minds">Minds</a><a href="#season">Season</a><a href="#proof">Proof</a><a href="#engine">Engine</a></nav></footer>
+</main>
