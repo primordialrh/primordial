@@ -230,6 +230,12 @@
   .proofbox { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 1px dashed rgba(255,225,77,0.35); background: rgba(255,225,77,0.04); font-size: 12.5px; color: var(--muted); }
   .proofbox b { color: var(--text); } .proofbox code { font: 11px var(--mono); color: var(--gold); word-break: break-all; }
   .proofbox .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .sources { max-width: 1320px; margin: 40px auto 0; padding: 26px max(3vw, 16px) 0; border-top: 1px solid var(--edge); }
+  .sources h3 { margin: 0 0 16px; font: 500 11px var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
+  .src-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 36px; }
+  .src-grid b { display: block; margin-bottom: 8px; font: 500 12px var(--mono); color: var(--text); }
+  .src-grid a { display: block; padding: 3px 0; font: 400 12.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .src-grid a:hover { color: var(--cyan); }
   .foot { max-width: 1320px; margin: 0 auto; padding: 30px max(3vw, 16px) 46px; display: flex; justify-content: space-between; gap: 18px; color: var(--dim); font-size: 12px; flex-wrap: wrap; }
   .foot nav { display: flex; gap: 16px; }
   .foot a:hover { color: var(--text); }
@@ -402,5 +408,24 @@
     </div>
   </div>
   <div class="closing"><div class="in"><div><h3>The world keeps evolving while you read.</h3><p>Nothing here is scripted. One world, running in real time, kept alive by its holders. Go back and see what it has become.</p></div><button class="cta" id="enter">Return to the world ↑</button></div></div>
-  <footer class="foot"><span>Primordial · Age I preview · runs in real time, with no end date. Day seeds use simulated VRF and the token feed is simulated until launch; the contracts are tested but not deployed.</span><nav><a href="#vitals">Vitals</a><a href="#climate">Climate</a><a href="#minds">Minds</a><a href="#season">Season</a><a href="#proof">Proof</a><a href="#engine">Engine</a></nav></footer>
+  <section class="sources" id="sources" aria-label="Sources and contracts">
+    <h3>Sources &amp; contracts</h3>
+    <div class="src-grid">
+      <div><b>Code</b>
+        <a href="https://github.com/primordialrh/primordial" rel="noopener">Source code (GitHub, MIT)</a>
+        <a href="https://github.com/primordialrh/primordial/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+        <a href="https://github.com/primordialrh/primordial/releases" rel="noopener">Releases</a>
+        <a href="https://github.com/primordialrh/primordial/blob/main/PROOF.md" rel="noopener">How the proof works</a>
+        <a href="https://github.com/primordialrh/primordial/blob/main/verify-live.js" rel="noopener">Live verifier</a></div>
+      <div><b>On Robinhood Chain</b>
+        <a href="https://robinhoodchain.blockscout.com/token/0x8737ca3d8395833124253c6657b296d8086b639e" rel="noopener">Token $PRIMORDIAL · 0x8737ca3d8395833124253c6657b296d8086b639e</a>
+        <a href="https://robinhoodchain.blockscout.com/address/0x68e69a54d12dFD11087729A21EBB9040287Ea421" rel="noopener">FossilRecord · 0x68e69a54d12dFD11087729A21EBB9040287Ea421</a>
+        <a href="https://robinhoodchain.blockscout.com/address/0x1B6716A58ce1b27b070793411b59cc86c2c0122a" rel="noopener">Randomness adapter (D20DAO VRF) · 0x1B6716A58ce1b27b070793411b59cc86c2c0122a</a></div>
+      <div><b>Elsewhere</b>
+        <a href="https://x.com/primordialrh" rel="noopener">X · @primordialrh</a>
+        <a href="https://ponsfamily.com/launchpad/0x8737ca3d8395833124253c6657b296d8086b639e" rel="noopener">Trade on Pons</a>
+        <a href="https://dexscreener.com/robinhood/0x8737ca3d8395833124253c6657b296d8086b639e" rel="noopener">Chart (DexScreener)</a></div>
+    </div>
+  </section>
+  <footer class="foot"><span>Primordial · Age I · one world, live on Robinhood Chain since 8 December 2026. It runs in real time with no end date, and every day is hashed and committed on-chain with VRF randomness.</span><nav><a href="#vitals">Vitals</a><a href="#climate">Climate</a><a href="#minds">Minds</a><a href="#season">Season</a><a href="#proof">Proof</a><a href="#engine">Engine</a></nav></footer>
 </main>
