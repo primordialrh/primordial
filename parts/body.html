@@ -13,8 +13,12 @@
   .clock .d small { font: 400 12px var(--sans); color: var(--dim); margin-left: 4px; }
   .clock .e { font: italic 400 13px/1.25 var(--prose); color: var(--muted); }
   .clock .e b { color: var(--cyan); font-weight: 400; }
-  .r1 { display: flex; justify-content: flex-end; align-items: center; gap: 20px; }
-  .nav { display: flex; gap: 16px; font: 400 15px var(--prose); color: var(--muted); }
+  .r1 { display: flex; justify-content: flex-end; align-items: center; gap: 20px; min-width: 0; }
+  .r1 .cta { flex: none; }
+  /* the nav never squeezes its links together: narrower windows show only the main sections */
+  .nav { display: flex; gap: 16px; font: 400 15px var(--prose); color: var(--muted); min-width: 0; overflow: hidden; white-space: nowrap; }
+  .nav a { flex: none; }
+  @media (max-width: 1880px) { .nav a.opt { display: none; } }
   .nav a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
   /* the field log: live readings written under the exhibit */
   .vrow { position: relative; height: var(--logH); display: flex; align-items: center; gap: 0; padding: 0 4px; overflow: hidden; border-bottom: 1px solid var(--edge); }
@@ -49,7 +53,7 @@
       <div><div class="d"><span id="sDay">Day 0</span><small id="sAge">Age I</small></div><div class="e">Era · <b id="sEra">The Soup</b></div></div>
     </div>
     <div class="r1">
-      <nav class="nav"><a href="#vitals">Vitals</a><a href="#climate">Climate</a><a href="#lines">Lines</a><a href="#feeds">Feeds</a><a href="#lineage">Lineage</a><a href="#bestiary">Bestiary</a><a href="#minds">Minds</a><a href="#season">Ages</a><a href="#physics">Physics</a><a href="#proof">Proof</a><a href="#engine">Engine</a></nav>
+      <nav class="nav"><a href="#vitals">Vitals</a><a class="opt" href="#climate">Climate</a><a href="#lines">Lines</a><a class="opt" href="#feeds">Feeds</a><a class="opt" href="#lineage">Lineage</a><a href="#bestiary">Bestiary</a><a class="opt" href="#minds">Minds</a><a class="opt" href="#season">Ages</a><a class="opt" href="#physics">Physics</a><a href="#proof">Proof</a><a href="#engine">Engine</a></nav>
       <button class="cta" id="more">Open the journal</button>
     </div>
   </div>
@@ -161,6 +165,7 @@
   .tl .nowm { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--glass2); border: 2px solid var(--cyan); }
   .tl-foot { display: flex; justify-content: space-between; font: 10px var(--mono); color: var(--dim); margin-top: 6px; }
   .tools { display: flex; gap: 8px; align-items: center; }
+  .tools button[hidden] { display: none; }
   .follow { display: none; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 4px; border-radius: 4px; background: var(--glass); border: 1px solid var(--edge); max-width: 270px; }
   .follow.show { display: flex; }
   .follow img { width: 54px; height: 40px; border-radius: 8px; background: radial-gradient(circle at 50% 42%, #121219, #0B0B10 80%); flex: none; }
