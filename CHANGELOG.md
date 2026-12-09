@@ -2,6 +2,15 @@
 
 All notable changes to Primordial. Dates are UTC.
 
+## 1.2.0 — 2026-12-09
+
+Field Season: the world becomes playable from the sunrise of day 4 (12 Dec 2026, 02:51:19 UTC).
+
+- Engine: expeditions and six AI hunters, behind a rules switch (`rules.field`). Days before the switch hash exactly as before; verified against the live day 0 on-chain hash.
+- `Expeditions` contract, deployed at `0x7e61f0e88C81cCb2846f4fF0546ae22f2357b27e`: escrow, settlement (caught: all to the Wild Reserve; escaped: 95% back; lost: all back), 3-day reclaim, and a reserve that only pays out through a rewards contract, at most 2% a day. 32 tests.
+- Sequencer and chain feed: expeditions read from the chain into the feed, settled on-chain in batches; a capture root in every day record. `--check-feed` checks expeditions against the contract's events.
+- Site: an expedition panel with catch odds and prices from the engine, sent from the visitor's wallet; field mode (first person at creature level), the expedition cam and hunter cams.
+
 ## 1.1.0 — 2026-12-09
 
 - `verify-live.js --check-feed` and `feedcheck.js`: checks the published trade feed against the token's pool on Robinhood Chain. Every trade must be a real swap in the pool, in the right step, with the right side and dollar size, and every swap in the day's window must be in the feed.

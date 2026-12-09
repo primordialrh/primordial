@@ -20,6 +20,7 @@ Primordial is one world. It started at the token's launch block and has never be
 - **Creatures evolve.** Bodies grow from genomes (size, speed, senses, legs, wings, armour, and more). Each creature thinks with an evolving brain of 96 numbers. Nothing is designed and nothing is trained: births copy the parent with small mutations, and what survives, survives.
 - **The market is the weather.** Every swap of the token reaches the world within minutes. Net buying over roughly six hours sets the sunlight (70–130%), holders set the fertility, and big moves become weather: blooms, famines, golden ages. Floors keep selling from ever wiping out life.
 - **Holders are in the world.** A single buy of $100+ hatches a founder in that wallet's colours, and its descendants carry the line. Hold, and the line lives or dies by evolution. Sell, and it starves.
+- **From day 4, it's playable (Field Season).** Anyone can send an expedition after a living creature by locking PRIMORDIAL in the `Expeditions` contract. The creature's own genes set its chance to escape; a catch removes it from the world for good, and the tokens go to the Wild Reserve for specimen holders. Six AI hunters inside the engine hunt the same creatures, and hunting becomes selection pressure.
 - **Every day is proven.** At each world sunrise the full state is hashed and committed to the `FossilRecord` contract, with fresh VRF randomness seeding the next day. Anyone can replay a day and land on the same hash, bit for bit.
 
 Age I runs 90 days: eleven eras, five catastrophes, land rising on day 30. Then Age II continues with the same creatures. The world has no end date.
@@ -48,6 +49,7 @@ The full scheme (seeds, state hashes, species and fossil Merkle roots, disputes)
 | Token ($PRIMORDIAL) | `0x8737ca3d8395833124253c6657b296d8086b639e` |
 | FossilRecord (`primordial-age-1`) | `0x68e69a54d12dFD11087729A21EBB9040287Ea421` |
 | Randomness adapter (D20DAO VRF) | `0x1B6716A58ce1b27b070793411b59cc86c2c0122a` |
+| Expeditions (Field Season, opens 12 Dec 2026 02:51:19 UTC) | `0x7e61f0e88C81cCb2846f4fF0546ae22f2357b27e` |
 
 Robinhood Chain mainnet. The token trades in a Uniswap v4 pool (Pons V3, paired with ETH).
 
@@ -70,7 +72,7 @@ Robinhood Chain mainnet. The token trades in a Uniswap v4 pool (Pons V3, paired 
 | `creatures.js`, `parts/`, `build.js` | The 3D site. `npm run build` assembles it into `dist/index.html`. |
 | `sequencer/` | Runs the one official world: reads the token's swaps, buys randomness, commits each day. Includes the gas policy. |
 | `server/` | Serves the site and the public world data, and keeps the sequencer running. |
-| `contracts/` | `FossilRecord`, the D20 randomness adapter, `SpeciesRegistry`, the deploy script and tests. |
+| `contracts/` | `FossilRecord`, the D20 randomness adapter, `SpeciesRegistry`, `Expeditions` (Field Season escrow and the Wild Reserve), the deploy scripts and tests. |
 | `verify-live.js` | Independent replay of the live world against the chain. |
 | `feedcheck.js` | Checks the published trade feed against the token's pool swaps on-chain (`verify-live.js --check-feed`). |
 | `verify.js`, `rehearse.js` | Replay and rehearse the preview world (simulated market) from any seed. |
@@ -84,6 +86,8 @@ npm run test:feed           # chain feed decoding, attribution, resume, safety m
 npm run test:policy         # gas policy
 npm run test:contracts      # FossilRecord against an 80-day engine transcript
 npm run test:adapter        # VRF adapter
+npm run test:expeditions    # Expeditions: escrow, every settlement, reclaim, the reserve's daily limit
+npm run test:field          # Field Season plumbing: chain → feed → world → settlement
 npm run sequencer:rehearse  # a simulated 12-day run of the sequencer
 ```
 

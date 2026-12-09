@@ -73,3 +73,14 @@ Trades flagged `1` are the ones that matter for lines: a flagged buy is a **join
 - Its offspring carry the wallet's **line**. One line per wallet. When a line dies out, a new qualifying buy queues a new founder.
 - If the wallet sells (a leave), its whole line starves gently (higher energy cost), and never while the world is at or below its protected minimum of 150.
 - The Hatchery queue and every line's counters are part of the hashed state, the input hash covers every join and leave, and each day record publishes the trades, so anyone can replay exactly who hatched and when.
+
+## Field Season: expeditions and hunters (from day 4)
+
+The Field Season rules switch on at the sunrise of day 4 (`rules.field = 4`, published in `world.json`). Before that day the engine's state and every day hash are exactly what they were; the rules only enter the state from the day they open, so days 0 to 3 replay unchanged.
+
+- **Expeditions are inputs, like trades.** `Expeditions.send(creature, tier, amount)` locks the tokens on-chain and emits `ExpeditionSent`. The chain feed places it in the step its block falls in (an `exp` entry in that reading), and the engine applies it two steps later. `--check-feed` checks every `exp` entry against the contract's events, field by field.
+- **The world decides.** An expedition tracks one creature for 125, 250 or 500 steps (Scout, Tracker, Deep expedition). Each step it catches the creature with probability `base × (1 − evasion × (1 − skill))`, where `evasion = min(0.95, 0.5·speed + 0.3·sense + 0.4·armor + 0.2·[wings > 0.5])`, drawn from the day's VRF-seeded generator. An expedition is valid only if it paid the tier price ($1 / $3 / $8, up to 3× for rare species) at that step's token price, with 5% tolerance; otherwise it is refunded in full. Holders' hatched founders cannot be targeted.
+- **AI hunters are world rules.** Six hunters (two each chasing easy catches, the most common species, and rare genomes) run their own expeditions inside the engine. They have no wallets, never touch the token and mint nothing, and they stop chasing a species at 10 individuals.
+- **Settlement.** The sequencer settles each finished expedition on `Expeditions` with the world's outcome: caught (100% to the Wild Reserve), escaped (5% to the reserve, 95% back) or lost (100% back). Anyone replaying the world gets the same outcomes. An expedition left unsettled for 3 days can be reclaimed in full by its player. No one, including the owner, can withdraw escrow or the reserve; the reserve leaves only through a rewards contract, at most 2% a day.
+- **Capture roots.** Each day record publishes every capture (player or hunter) and a capture root over leaves `sha256(0x02 | uint16 day | uint32 creature | uint32 species | sha256(lowercase capturer) | bytes11 genome)`. Specimen claims will prove against these roots.
+
