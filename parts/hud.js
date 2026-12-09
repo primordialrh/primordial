@@ -643,7 +643,7 @@
           return `<div class="tier"><span><b>${n}</b> · ${dur}</span><span class="o">${odds}%</span><span class="p">${isFinite(tok) ? fmt(tok) + ' PRIMORDIAL' : '–'}</span><button class="go" data-f="send" data-t="${t}" data-c="${c.id}" data-a="${tok}" ${FS.busy || !isFinite(tok) ? 'disabled' : ''}>Send</button></div>`;
         }).join('') + '</div>';
         if (sp.pop <= Primordial.FIELD.floor) html += `<div class="note warn">Only ${sp.pop} left. Hunters have stopped chasing this species; a catch could help end it.</div>`;
-        html += `<div class="note">Odds are the chance of a catch over the whole expedition, from this creature's genes. Caught: all of it goes to the Wild Reserve, which pays specimen holders. Escaped: 95% back. Lost (it died or was caught first): 100% back.</div>`;
+        html += `<div class="note">Odds are the chance of a catch over the whole expedition, from this creature's genes. Caught: all of it goes to the Wild Reserve, which pays specimen holders, and your catch is recorded on-chain (specimen claims open soon after launch). Escaped: 95% back. Lost (it died or was caught first): 100% back.</div>`;
       }
     }
     if (FS.msg) html += `<div class="note">${FS.msg}</div>`;
@@ -771,7 +771,7 @@
       const x = FPX.watch, o = x.ref ? outcomeOf(x.ref) : null, c = w.creatures.find(q => q.id === x.cid);
       if (o && o !== 'tracking' && !x.revealed) {
         x.revealed = 1;
-        if (o === 'caught') reveal('Caught', `It's yours. Creature #${x.cid} has left the world for good.`, true);
+        if (o === 'caught') reveal('Caught', `Creature #${x.cid} has left the world for good. Your catch is recorded on-chain and becomes claimable as a specimen when claims open.`, true);
         else if (o === 'escaped') reveal('Escaped', `It got away. 95% of your tokens are on their way back.`, false);
         else reveal('Lost', `Your target was gone before you reached it. Full refund.`, false);
       }
