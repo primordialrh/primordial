@@ -6,7 +6,8 @@
      - every swap in the pool during that window is in the feed (nothing left out)
      - each trade's side (buy or sell) matches the chain
      - each trade's dollar size matches the swap's ETH amount at the ETH/USD price the feed recorded for that step
-   The ETH/USD price itself is not on-chain; it is the one input you take from the feed. Every trade's ETH amount is.
+     - from the switch step on, that ETH/USD price is Chainlink's latest on-chain answer before the step ended
+   Before the switch, the ETH/USD price was a public spot price taken off-chain: the one input you took from the feed.
 
    Used by verify-live.js --check-feed. Runs in Node 18+ or a browser (no dependencies). */
 (function (root, factory) {
@@ -17,6 +18,7 @@
   const POOL_MANAGER = '0x8366a39cc670b4001a1121b8f6a443a643e40951';
   const SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
   const EXP_SENT = '0xd1f248bfeac3244d37824e2fb6ccb5ce6d23b46e3e3f5202d0026aa2feaadd16'; // Field Season: ExpeditionSent
+  const ANSWER_UPDATED = '0x0559884fd3a460db3073b7fc896cc77986f16e378210ded43186175bf646fc5f'; // Chainlink aggregators
   const TPD = 1500, STEP_MS = 86400000 / TPD;
   const word = (data, i) => '0x' + data.slice(2 + i * 64, 2 + (i + 1) * 64);
   const i128 = w => { let v = BigInt('0x' + w.slice(-32)); if (v >= (1n << 127n)) v -= (1n << 128n); return v; };
@@ -36,6 +38,7 @@
     return {
       head: async () => parseInt(await call('eth_blockNumber', []), 16),
       blockTs: async n => parseInt((await call('eth_getBlockByNumber', [hex(n), false])).timestamp, 16),
+      ethCall: (to, data) => call('eth_call', [{ to, data }, 'latest']),
       logs: f => call('eth_getLogs', [f])
     };
   }
@@ -124,8 +127,30 @@
         if (JSON.stringify(mine) !== JSON.stringify(chain)) problems.push(`step ${k}: the feed's expeditions ${JSON.stringify(mine)} differ from the chain's ${JSON.stringify(chain)}`);
       }
     }
+    // ETH/USD: from the switch step on, each step's price must be Chainlink's latest on-chain answer before the step ended
+    let nc = 0;
+    const C = opts.chainlink;
+    if (C && C.proxy && (day + 1) * TPD > C.fromStep) {
+      const dec = parseInt(await rpc.ethCall(C.proxy, '0x313ce567'), 16), phase = parseInt(await rpc.ethCall(C.proxy, '0x58303b10'), 16), aggs = [];
+      for (let p = 1; p <= phase; p++) aggs.push('0x' + (await rpc.ethCall(C.proxy, '0xc1597304' + p.toString(16).padStart(64, '0'))).slice(-40));
+      const pts = [], add = ls => { for (const l of ls) { let v = BigInt(l.topics[1]); if (v >= (1n << 255n)) v -= 1n << 256n; pts.push([parseInt(l.data.slice(0, 66), 16), v]); } };
+      for (const a of aggs) add(await scan(a, [ANSWER_UPDATED]));
+      // and the answer already in force when the day began
+      for (let to = b0 - 1, i = 0; i < 150 && !pts.some(p => p[0] < t0) && to >= 0; i++) {
+        const from = Math.max(0, to - 19999);
+        for (const a of aggs) add(await rpc.logs({ address: a, fromBlock: hex(from), toBlock: hex(to), topics: [ANSWER_UPDATED] }));
+        to = from - 1;
+      }
+      pts.sort((x, y) => x[0] - y[0]);
+      for (let i = 0; i < TPD; i++) {
+        const k = day * TPD + i, r = feed[i]; if (k < C.fromStep || !r) continue;
+        const end = genesisMs + (k + 1) * STEP_MS; let p = null; for (const q of pts) { if (q[0] * 1000 < end) p = q; else break; }
+        const want = p ? Number(p[1]) / 10 ** dec : null; nc++;
+        if (r.ethUsd !== want) problems.push(`step ${k}: ETH/USD is ${r.ethUsd} in the feed, Chainlink's on-chain answer is ${want}`);
+      }
+    }
     const outside = swaps.length - real.length;
-    return { ok: !problems.length, day, blocks: [b0, b1], trades: feedTrades, swaps: real.length, expeditions: nx, ignored: outside, problems };
+    return { ok: !problems.length, day, blocks: [b0, b1], trades: feedTrades, swaps: real.length, expeditions: nx, ethUsdChecked: nc, ignored: outside, problems };
   }
 
   return { checkDay, rpcClient, POOL_MANAGER, SWAP };

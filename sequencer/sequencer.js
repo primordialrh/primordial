@@ -227,7 +227,9 @@ async function main() {
   if (process.env.TOKEN) {
     const { ChainFeed, rpcClient, ethUsdSource } = require('./chainfeed.js');
     const rpc = rpcClient(process.env.RPC_URL);
-    feed = await new ChainFeed({ rpc, token: process.env.TOKEN, expeditions: process.env.EXPEDITIONS || null, dataDir, genesisMs: process.env.WORLD_START ? Date.parse(process.env.WORLD_START) : null,
+    // ETH/USD from Chainlink on-chain (ETH_USD_CHAINLINK = the feed proxy), from the first step of ETH_USD_CHAINLINK_DAY
+    const chainlink = process.env.ETH_USD_CHAINLINK ? { proxy: process.env.ETH_USD_CHAINLINK, fromStep: (+process.env.ETH_USD_CHAINLINK_DAY || 0) * TPD } : null;
+    feed = await new ChainFeed({ rpc, token: process.env.TOKEN, expeditions: process.env.EXPEDITIONS || null, chainlink, dataDir, genesisMs: process.env.WORLD_START ? Date.parse(process.env.WORLD_START) : null,
       ethUsd: ethUsdSource({ rpc, aggregator: process.env.ETH_USD_FEED, url: process.env.ETH_USD_URL }) }).init();
     await feed.poll();
   }
@@ -235,7 +237,8 @@ async function main() {
   if (!start) throw new Error('WORLD_START is not set (ISO time), and no TOKEN to take genesis from');
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'world.json'), JSON.stringify({ genesisMs: start, token: feed ? feed.s.token : null, msPerStep: MS_PER_TICK, showToken: process.env.SHOW_TOKEN === '1', trade: process.env.TRADE_URL || null,
-    ...(RULES.field !== undefined ? { rules: RULES, expeditions: process.env.EXPEDITIONS || null } : {}) }, null, 2));
+    ...(RULES.field !== undefined ? { rules: RULES, expeditions: process.env.EXPEDITIONS || null } : {}),
+    ...(feed && feed.s.cl && feed.s.cl.from !== null ? { ethUsd: { source: 'chainlink', feed: feed.s.cl.proxy, fromStep: feed.s.cl.from } } : {}) }, null, 2));
   const seq = new Sequencer({ chain, now: Date.now, start, dataDir, cfg: {}, market: feed ? k => feed.tick(k) : undefined, marketFinal: feed ? () => feed.finalThrough : undefined });
   if (seq.world && seq.world.tick === 0) {
     const onchain = await chain.genesisHash();

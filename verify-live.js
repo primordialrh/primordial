@@ -67,8 +67,9 @@ const chainNextDay = async () => parseInt(await call('0x2d1558aa'), 16);
     console.log(`Checking the feed against pool ${latest.pool}`);
     const frpc = FC.rpcClient(RPC);
     for (const d of days) {
-      const r = await FC.checkDay({ rpc: frpc, feed: feed.get(d), day: d, genesisMs: world.genesisMs, pool: latest.pool, expeditions: world.expeditions || null, log: console.log });
-      console.log(`day ${String(d).padStart(2)}  ${r.ok ? 'FEED OK ' : 'FEED BAD'}  ${r.trades} trades in the feed, ${r.swaps} swaps in the pool${world.expeditions ? `, ${r.expeditions} expeditions` : ''}`);
+      const r = await FC.checkDay({ rpc: frpc, feed: feed.get(d), day: d, genesisMs: world.genesisMs, pool: latest.pool, expeditions: world.expeditions || null,
+        chainlink: world.ethUsd && world.ethUsd.source === 'chainlink' ? { proxy: world.ethUsd.feed, fromStep: world.ethUsd.fromStep } : null, log: console.log });
+      console.log(`day ${String(d).padStart(2)}  ${r.ok ? 'FEED OK ' : 'FEED BAD'}  ${r.trades} trades in the feed, ${r.swaps} swaps in the pool${world.expeditions ? `, ${r.expeditions} expeditions` : ''}${r.ethUsdChecked ? `, ETH/USD = Chainlink on ${r.ethUsdChecked} steps` : ''}`);
       for (const p of r.problems.slice(0, 20)) console.log('          ' + p);
       if (r.problems.length > 20) console.log(`          ... and ${r.problems.length - 20} more`);
       if (!r.ok) feedBad++;

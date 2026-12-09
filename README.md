@@ -36,7 +36,7 @@ node verify-live.js --check-feed # also check the trade feed against the pool's 
 
 Node 18+ and nothing else. The verifier reads each day's randomness and committed hashes straight from the contract, pulls the trades from the public feed, replays from genesis with this repo's `engine.js`, and prints `MATCH` or `MISMATCH`. Change a single trade and the hash changes.
 
-With `--check-feed` it also checks the feed itself against the chain: every trade in it is a real swap in the token's pool, in the right step, with the right side and size, and no swap is left out. The one input that stays off-chain is the ETH/USD price recorded with each step.
+With `--check-feed` it also checks the feed itself against the chain: every trade in it is a real swap in the token's pool, in the right step, with the right side and size, and no swap is left out. From day 2, the ETH/USD price behind every dollar amount is Chainlink's on-chain feed, and the check rebuilds it from the feed's events too, so every input to the world is on-chain.
 
 Day 0 was committed at block 133,565,154 with state hash `0xac7f24db…a27b8f18`. Replayed independently: `MATCH`, and all 450 of its trades match the pool on-chain.
 
@@ -49,6 +49,7 @@ The full scheme (seeds, state hashes, species and fossil Merkle roots, disputes)
 | Token ($PRIMORDIAL) | `0x8737ca3d8395833124253c6657b296d8086b639e` |
 | FossilRecord (`primordial-age-1`) | `0x68e69a54d12dFD11087729A21EBB9040287Ea421` |
 | Randomness adapter (D20DAO VRF) | `0x1B6716A58ce1b27b070793411b59cc86c2c0122a` |
+| Chainlink ETH/USD (the world's dollar price from day 2) | `0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9` |
 | Expeditions (Field Season, opens 12 Dec 2026 02:51:19 UTC) | `0x7e61f0e88C81cCb2846f4fF0546ae22f2357b27e` |
 
 Robinhood Chain mainnet. The token trades in a Uniswap v4 pool (Pons V3, paired with ETH).
@@ -88,6 +89,7 @@ npm run test:contracts      # FossilRecord against an 80-day engine transcript
 npm run test:adapter        # VRF adapter
 npm run test:expeditions    # Expeditions: escrow, every settlement, reclaim, the reserve's daily limit
 npm run test:field          # Field Season plumbing: chain → feed → world → settlement
+npm run test:chainlink      # ETH/USD from Chainlink: the feed's prices and the verifier's rebuild
 npm run sequencer:rehearse  # a simulated 12-day run of the sequencer
 ```
 

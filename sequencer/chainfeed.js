@@ -27,7 +27,9 @@ const TOPIC = {
   v4Swap: '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f',
   transfer: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
   // Field Season: ExpeditionSent(uint256 indexed ref, address indexed player, uint32 creature, uint8 tier, uint256 amount)
-  expeditionSent: '0xd1f248bfeac3244d37824e2fb6ccb5ce6d23b46e3e3f5202d0026aa2feaadd16'
+  expeditionSent: '0xd1f248bfeac3244d37824e2fb6ccb5ce6d23b46e3e3f5202d0026aa2feaadd16',
+  // Chainlink aggregators: AnswerUpdated(int256 indexed current, uint256 indexed roundId, uint256 updatedAt)
+  answerUpdated: '0x0559884fd3a460db3073b7fc896cc77986f16e378210ded43186175bf646fc5f'
 };
 const DEFAULTS = {
   chainId: 4663,
@@ -137,6 +139,8 @@ class ChainFeed {
   constructor(opts) {
     this.rpc = opts.rpc; this.ethUsd = opts.ethUsd; this.cfg = Object.assign({}, DEFAULTS, opts.cfg);
     this.expeditions = opts.expeditions ? lc(opts.expeditions) : null; // Field Season: the Expeditions contract, once deployed
+    // ETH/USD from Chainlink on Robinhood Chain, from a given step on: { proxy, fromStep }. Before it, ethUsd() as before.
+    this.chainlink = opts.chainlink && opts.chainlink.proxy ? { proxy: lc(opts.chainlink.proxy), fromStep: +opts.chainlink.fromStep || 0 } : null;
     this.dir = path.join(opts.dataDir, 'feed'); fs.mkdirSync(this.dir, { recursive: true });
     this.stateFile = path.join(this.dir, 'feed-state.json');
     const st = fs.existsSync(this.stateFile) ? JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) : null;
@@ -223,7 +227,9 @@ class ChainFeed {
 
   /* Scan new blocks, then release every step that is now safely in the past. Returns steps released. */
   async poll() {
-    const c = this.cfg, s = this.s, head = await this.rpc.head();
+    const c = this.cfg, s = this.s;
+    if (this.chainlink) await this._clSetup();
+    const head = await this.rpc.head();
     this.range = this.range || c.maxRange;
     while (s.scanned < head.n) {
       const from = s.scanned + 1, to = Math.min(head.n, from + this.range - 1);
@@ -240,7 +246,8 @@ class ChainFeed {
     const lastFinal = Math.floor((safeMs - s.genesisMs) / c.stepMs) - 1;
     let released = 0;
     if (lastFinal > s.final) {
-      const ethUsd = s.qkind === 'usd' ? 0 : await this.ethUsd();
+      const offChain = s.qkind === 'eth' && !(s.cl && s.cl.from !== null && s.final + 1 >= s.cl.from); // after the switch, no off-chain price is needed
+      const ethUsd = offChain ? await this.ethUsd() : 0;
       for (let k = s.final + 1; k <= lastFinal; k++) { this._release(k, ethUsd); released++; }
     }
     this._save();
@@ -302,6 +309,8 @@ class ChainFeed {
       xl.sort((x, y) => parseInt(x.blockNumber, 16) - parseInt(y.blockNumber, 16) || parseInt(x.logIndex, 16) - parseInt(y.logIndex, 16));
       for (const l of xl) { const at = (l._ts * 1000 - s.genesisMs) / c.stepMs; if (at < 0) continue; const x = decodeExpedition(l, s.decimals); x.k = Math.floor(at); x.tx = l.transactionHash; xs.push(x); }
     }
+    // 6. Chainlink ETH/USD answers published in this window (deduplicated, so a retried window is harmless)
+    if (s.cl && s.cl.seeded) await this._clLogs(s.cl.aggs, from, to);
     // nothing above changed the saved state except the pool discovery; commit this window's results together
     s.pendT.push(...tr); s.pendX.push(...xs);
     if (pool && !s.pool) { s.pool = pool; s.ethIs0 = ethIs0; }
@@ -327,10 +336,14 @@ class ChainFeed {
     }
     s.pendT = s.pendT.filter(t => t.k > k);
     s.pend = s.pend.filter(t => t.k > k); // anything for an earlier step was already released (cannot happen once safe)
+    // From the switch step on, ETH/USD is Chainlink's: the latest answer published on-chain before this step ends,
+    // exactly as reported (answer / 10^decimals). Anyone can rebuild it from the aggregator's AnswerUpdated events.
+    const onChain = s.qkind === 'eth' && s.cl && s.cl.from !== null && k >= s.cl.from;
+    if (onChain) ethUsd = this._clPrice(k);
     const px = s.qkind === 'usd' ? 1 : ethUsd; // dollars per unit of the pricing asset
     for (const t of mine) { t.usd = t.eth * px; if (t.tokens > 0) s.price = t.eth * px / t.tokens; }
     const r = reading(k, mine, { price: s.price, holders: this._holders() });
-    if (s.qkind === 'eth') r.ethUsd = Math.round(ethUsd * 100) / 100;
+    if (s.qkind === 'eth') r.ethUsd = onChain ? ethUsd : Math.round(ethUsd * 100) / 100;
     if (mine.length) r.tx = [...new Set(mine.map(t => t.tx))];
     const xm = s.pendX.filter(x => x.k === k); s.pendX = s.pendX.filter(x => x.k > k);
     if (xm.length) { r.exp = xm.map(x => [x.ref, x.player, x.cid, x.tier, x.amount]); r.xtx = xm.map(x => x.tx); } // only present when there are any: older readings are unchanged
@@ -340,6 +353,59 @@ class ChainFeed {
     fs.writeFileSync(f, JSON.stringify(arr));
     fs.writeFileSync(path.join(this.dir, 'latest.json'), JSON.stringify({ final: k, genesisMs: s.genesisMs, token: s.token, pool: s.pool, at: Date.now() }));
     s.final = k;
+    if (onChain) this._clPrune(k + 1);
+  }
+
+  // ---------- Chainlink ETH/USD ----------
+  async _clSetup() {
+    const C = this.chainlink, s = this.s;
+    if (!s.cl || s.cl.proxy !== C.proxy) s.cl = { proxy: C.proxy, from: null, aggs: [], pts: [], phase: 0, dec: 8, seeded: false };
+    const cl = s.cl;
+    if (cl.from === null && s.final >= -1 && s.scanned !== null) cl.from = Math.max(C.fromStep, s.final + 1); // never rewrite steps already published
+    cl.dec = parseInt(await this.rpc.ethCall(C.proxy, '0x313ce567'), 16);
+    // every aggregator the proxy has pointed at (phases), so an upgrade on Chainlink's side is followed
+    const phase = parseInt(await this.rpc.ethCall(C.proxy, '0x58303b10'), 16);
+    for (let p = cl.phase + 1; p <= phase; p++) {
+      const a = lc('0x' + (await this.rpc.ethCall(C.proxy, '0xc1597304' + p.toString(16).padStart(64, '0'))).slice(-40));
+      if (!cl.aggs.includes(a)) { cl.aggs.push(a); if (cl.seeded) await this._clLogs([a], Math.max(0, s.scanned - 300000), s.scanned); }
+    }
+    cl.phase = phase;
+    if (!cl.seeded) {
+      // the last answer published at or before the last scanned block, so the first switched step has a price
+      let to = s.scanned, found = false;
+      for (let i = 0; i < 150 && !found && to >= 0; i++) { const from = Math.max(0, to - 19999), n = cl.pts.length; await this._clLogs(cl.aggs, from, to); found = cl.pts.length > n; to = from - 1; }
+      if (!found) throw new Error('no Chainlink ETH/USD answer found on-chain');
+      cl.seeded = true;
+      this.log(`feed: ETH/USD from Chainlink ${C.proxy} from step ${cl.from}`);
+    }
+    this._save();
+  }
+  async _clLogs(aggs, from, to) {
+    const cl = this.s.cl, F = n => '0x' + n.toString(16);
+    for (const a of aggs) for (let lo = from, range = 20000; lo <= to;) {
+      const hi = Math.min(to, lo + range - 1);
+      let got;
+      try { got = await this.rpc.logs({ address: a, fromBlock: F(lo), toBlock: F(hi), topics: [TOPIC.answerUpdated] }); }
+      catch (e) { if (e.tooBig && range > 100) { range = Math.floor(range / 4); continue; } throw e; }
+      for (const l of got) {
+        let v = BigInt(l.topics[1]); if (v >= (1n << 255n)) v -= 1n << 256n;
+        const ts = parseInt(l.data.slice(0, 66), 16), p = [ts, v.toString()];
+        if (!cl.pts.some(q => q[0] === p[0] && q[1] === p[1])) cl.pts.push(p);
+      }
+      lo = hi + 1;
+    }
+    cl.pts.sort((x, y) => x[0] - y[0]);
+  }
+  _clPrice(k) {
+    const s = this.s, cl = s.cl, end = s.genesisMs + (k + 1) * this.cfg.stepMs;
+    let p = null; for (const q of cl.pts) { if (q[0] * 1000 < end) p = q; else break; }
+    if (!p) throw new Error('no Chainlink ETH/USD answer before step ' + k);
+    return Number(BigInt(p[1])) / 10 ** cl.dec;
+  }
+  _clPrune(k) { // keep the answer in force at step k and everything after it
+    const cl = this.s.cl, start = this.s.genesisMs + k * this.cfg.stepMs;
+    let keep = 0; for (let i = 0; i < cl.pts.length; i++) if (cl.pts[i][0] * 1000 < start) keep = i;
+    if (keep > 0) cl.pts = cl.pts.slice(keep);
   }
 
   /* The world's marketTick: the released reading for step k (throws if not final yet). */

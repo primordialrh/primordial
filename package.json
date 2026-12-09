@@ -1,6 +1,6 @@
 {
   "name": "primordial",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "A living world on Robinhood Chain, kept alive by its holders: real-time evolution with daily on-chain proofs.",
   "main": "engine.js",
   "scripts": {
@@ -17,7 +17,8 @@
     "verify:live": "node verify-live.js",
     "verify:feed": "node verify-live.js --check-feed",
     "test:expeditions": "node contracts/test/run-expeditions.js",
-    "test:field": "node sequencer/test-field.js"
+    "test:field": "node sequencer/test-field.js",
+    "test:chainlink": "node sequencer/test-chainlink.js"
   },
   "license": "MIT",
   "dependencies": {

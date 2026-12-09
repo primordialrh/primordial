@@ -2,6 +2,11 @@
 
 All notable changes to Primordial. Dates are UTC.
 
+## 1.3.0 — 2026-12-09
+
+- ETH/USD from Chainlink on Robinhood Chain, from the first step of day 2: each step's price is the latest answer of the ETH/USD feed (`0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9`) published on-chain before the step ended. The chain feed follows every aggregator phase; `--check-feed` rebuilds the price from the `AnswerUpdated` events and requires an exact match. With this, every input to the world is on-chain.
+- Site: the header nav no longer overlaps at narrower widths; the Hunts button stays hidden until Field Season opens.
+
 ## 1.2.0 — 2026-12-09
 
 Field Season: the world becomes playable from the sunrise of day 4 (12 Dec 2026, 02:51:19 UTC).
