@@ -792,11 +792,15 @@
   const FIELD = {
     tiers: [{ name: 'Scout', steps: 125, base: 0.004, skill: 0.35 }, { name: 'Tracker', steps: 250, base: 0.004, skill: 0.6 }, { name: 'Deep expedition', steps: 500, base: 0.004, skill: 0.85 }],
     floor: 10,
+    usd: [1, 3, 8],   // tier prices in dollars, paid in the token at that step's price; up to 3x for rare creatures
+    slack: 1.05,      // the price may move between quote and arrival: 5% tolerance
     hunters: [['Rook', 'easy'], ['Tally', 'easy'], ['Marrow', 'herd'], ['Quill', 'herd'], ['Vesper', 'rare'], ['Warden', 'rare']],
     start: 90 // an idle hunter sets out on average once every this many steps
   };
   // how hard a creature is to catch, 0..0.95 (no exp/log/pow: plain arithmetic is identical in every JS engine)
   const evasion = g => Math.min(0.95, 0.5 * g.speed + 0.3 * g.sense + 0.4 * g.armor + (g.wings > 0.5 ? 0.2 : 0));
+  // rarity price multiplier: 1x for a common species (200+ alive), rising to 3x as it nears the floor
+  const rarityMul = pop => 1 + 2 * Math.min(1, Math.max(0, (200 - pop) / 190));
   const catchChance = (tier, g) => { const t = FIELD.tiers[tier], e = evasion(g); return t.base * (1 - e * (1 - t.skill)); };
 
   P._fieldOpen = function () {
@@ -833,9 +837,10 @@
     if (k >= f.opened - 2) {
       const r = this.marketTick(k);
       for (const e of (r && r.exp) || []) {
-        const [ref, wallet, cid, tier] = e, c = byId.get(cid);
+        const [ref, wallet, cid, tier, amount] = e, c = byId.get(cid);
         f.n.sent++;
-        if (!c || c.own || !(tier >= 0 && tier < FIELD.tiers.length)) { f.done.push([ref, cid, 'lost', this.tick]); f.n.lost++; continue; }
+        // not valid (no such creature, a protected founder, an unknown tier, or not enough paid at this step's price): refunded in full
+        if (!c || c.own || !(tier >= 0 && tier < FIELD.tiers.length) || !(amount * FIELD.slack >= this.expeditionPrice(c, tier, r.price))) { f.done.push([ref, cid, 'lost', this.tick]); f.n.lost++; continue; }
         f.exp.push({ ref, by: wallet, cid, tier, until: this.tick + FIELD.tiers[tier].steps });
       }
     }
@@ -873,6 +878,8 @@
       if (this.tick >= h.until) h.cid = 0;
     }
   };
+  // tokens an expedition costs at a given token price (dollars per token); the site quotes this, the engine checks it
+  P.expeditionPrice = function (c, tier, price) { return price > 0 ? FIELD.usd[tier] * rarityMul(this.species[c.sp - 1].pop) / price : Infinity; };
   P.catchOdds = function (c, tier) { const t = FIELD.tiers[tier], p = catchChance(tier, c.g); let miss = 1; for (let i = 0; i < t.steps; i++) miss *= 1 - p; return 1 - miss; }; // for display only
 
   P._reseed = function () {
