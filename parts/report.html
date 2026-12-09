@@ -230,6 +230,21 @@
   .proofbox { margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 1px dashed rgba(255,225,77,0.35); background: rgba(255,225,77,0.04); font-size: 12.5px; color: var(--muted); }
   .proofbox b { color: var(--text); } .proofbox code { font: 11px var(--mono); color: var(--gold); word-break: break-all; }
   .proofbox .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .fieldbox { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px solid rgba(57,255,136,0.3); background: rgba(57,255,136,0.035); font-size: 12.5px; color: var(--muted); }
+  .fieldbox .rh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; color: #39FF88; font: 500 11px var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+  .fieldbox b { color: var(--text); font-weight: 600; }
+  .fieldbox .tgt { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .fieldbox .tiers { display: grid; gap: 6px; }
+  .fieldbox .tier { display: grid; grid-template-columns: minmax(0,1.3fr) 64px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.03); }
+  .fieldbox .tier .o { font: 12px var(--mono); color: var(--text); text-align: right; }
+  .fieldbox .tier .p { font: 11px var(--mono); text-align: right; }
+  .fieldbox button.go { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 99px; border: 1px solid rgba(57,255,136,0.5); color: #39FF88; font: 500 11px var(--mono); letter-spacing: .08em; }
+  .fieldbox button.go:hover { background: rgba(57,255,136,0.12); } .fieldbox button.go[disabled] { opacity: .4; cursor: default; }
+  .fieldbox button.sm { all: unset; cursor: pointer; font: 11px var(--mono); color: var(--cyan); }
+  .fieldbox .note { margin-top: 10px; font-size: 12px; } .fieldbox .warn { color: #FF9F43; }
+  .fieldbox .mine, .fieldbox .board { margin-top: 12px; display: grid; gap: 4px; font: 11.5px var(--mono); }
+  .fieldbox .mine div, .fieldbox .board div { display: flex; justify-content: space-between; gap: 10px; }
+  .fieldbox .ok { color: #39FF88; } .fieldbox .bad { color: #FF5A1F; }
   .sources { max-width: 1320px; margin: 40px auto 0; padding: 26px max(3vw, 16px) 0; border-top: 1px solid var(--edge); }
   .sources h3 { margin: 0 0 16px; font: 500 11px var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--gold); }
   .src-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 36px; }
@@ -337,6 +352,7 @@
             <div class="mindbox"><div class="rh">Mind <span class="mut" id="dMindNote"></span></div><div id="dBadges" class="badges"></div><svg id="dBrain" viewBox="0 0 420 230"></svg><div id="dTraitsMind"></div></div>
             <div id="dGenes"></div>
             <div class="proofbox" id="dProof"></div>
+            <div class="fieldbox" id="dField" hidden></div>
             <div class="acts"><button class="cta" id="dFollow">Follow in the world</button><button id="dClose">Close</button></div>
           </div>
         </div>

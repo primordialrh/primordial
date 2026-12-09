@@ -171,7 +171,7 @@
   async function liveInit() {
     let wj; try { wj = await getJSON('/world/world.json'); } catch (e) { return false; }
     if (!wj || !wj.genesisMs || !wj.token) return false;
-    LIVE.on = true; LIVE.token = wj.token; LIVE.showToken = !!wj.showToken; LIVE.trade = wj.trade || null; LIVE.rules = wj.rules || {}; SEASON_START = wj.genesisMs;
+    LIVE.on = true; LIVE.token = wj.token; LIVE.showToken = !!wj.showToken; LIVE.trade = wj.trade || null; LIVE.rules = wj.rules || {}; LIVE.expeditions = wj.expeditions || null; SEASON_START = wj.genesisMs;
     const ld = $('loading');
     for (;;) { try { await livePoll(); } catch (e) { console.warn('live feed', e); } if (LIVE.rand[0]) break; if (ld) ld.textContent = 'Waiting for the first day\u2019s on-chain randomness…'; await new Promise(r => setTimeout(r, 5000)); }
     setInterval(() => livePoll().catch(e => console.warn('live feed', e)), 10000);
@@ -206,6 +206,7 @@
     const [head, ...rest] = e.text.split(':');
     if (e.type === 'era' && e.eraId !== 'soup') showAlert('New era', head, rest.join(':').split('First seen')[0], 'acc');
     if (e.type === 'market') showAlert('Market', head, rest.join(':'), /Die-off|Famine/.test(head) ? '' : 'acc');
+    if (e.type === 'field' && e.addr) showAlert('Field Season', 'Captured', e.text, 'acc');
     if (e.type === 'discovery') showAlert('Discovery', head.replace(/^Discovery /, ''), rest.join(':'), 'acc');
     if (e.type === 'event' && !/ends\.$/.test(e.text)) {
       showAlert('World event', head, rest.join(':'), 'amb');
@@ -256,6 +257,7 @@
     $('dFacts').innerHTML = [['Alive', sp.died !== null ? 'extinct' : fmt(sp.pop)], ['Peak', fmt(sp.peak)], ['Arose', 'day ' + dayOf(sp.born)], ['Lineage depth', depthOf(sp)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
     renderGuide(sp);
     const ph = proofHtml(sp); if ($('dProof').dataset.h !== ph) { $('dProof').dataset.h = ph; $('dProof').innerHTML = ph; }
+    renderField(sp);
     $('dGenes').innerHTML = TRAITS.map(([n, k]) => { const v = m[k]; return `<div class="gene"><span class="mut">${n}</span><span class="tr"><b style="width:${Math.round(v * 100)}%"></b></span><span class="v">${v.toFixed(2)}</span></div>`; }).join('');
   }
   $('follow').addEventListener('click', ev => { if (ev.target.closest('#folX')) select(null); });
@@ -594,6 +596,95 @@
     ld.style.opacity = '0'; setTimeout(() => ld.remove(), 1100);
     requestAnimationFrame(loop);
   }
+
+  // ---------- Field Season: expeditions from this page (live world only) ----------
+  // The page reads the same world as everyone else, quotes the engine's own catch odds and price, and sends the
+  // expedition straight to the Expeditions contract from the visitor's wallet. Nothing goes through our server.
+  const FS = { pick: 0, busy: false, msg: '', mine: [] };
+  try { FS.mine = JSON.parse(localStorage.getItem('prim.expeditions') || '[]'); } catch (e) { }
+  const saveMine = () => { try { localStorage.setItem('prim.expeditions', JSON.stringify(FS.mine.slice(-30))); } catch (e) { } };
+  const TIER_INFO = [['Scout', '2 h'], ['Tracker', '4 h'], ['Deep expedition', '8 h']];
+  const fieldOn = () => LIVE.on && LIVE.rules && LIVE.rules.field != null && LIVE.expeditions;
+  const outcomeOf = ref => { // the world's verdict on one of this visitor's expeditions, from the replayed world itself
+    if (!w.field) return null;
+    if (w.field.exp.some(e => e.ref === ref)) return 'tracking';
+    for (const d of [w.field.done, ...w.dayLog.slice(-4).map(r => r.expeditions || [])]) for (const e of d) if (e[0] === ref) return e[2];
+    return null;
+  };
+  function fieldTarget(sp) {
+    const live = w.creatures.filter(c => !c.dead && c.sp === sp.id);
+    if (!live.length) return null;
+    if (selC && !selC.dead && selC.sp === sp.id && !FS.pick) return selC;
+    return live[FS.pick % live.length];
+  }
+  function renderField(sp) {
+    const box = $('dField');
+    if (!fieldOn()) { box.hidden = true; return; }
+    box.hidden = false;
+    const openMs = SEASON_START + LIVE.rules.field * 86400000;
+    if (!w.field) {
+      const s = Math.max(0, openMs - Date.now()), hh = Math.floor(s / 3600000), mm = Math.floor(s / 60000) % 60;
+      const html = `<div class="rh"><span>Field Season</span><span>opens in ${hh}h ${String(mm).padStart(2, '0')}m</span></div>At sunrise on day ${LIVE.rules.field} you can send expeditions after any creature here. Catch one and it leaves the world for good and becomes your specimen. Half of what you lock is burned and half goes to the Wild Reserve. If it escapes, 95% comes back.`;
+      if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+      return;
+    }
+    const c = fieldTarget(sp), price = w.mkt.price;
+    let html = `<div class="rh"><span>Field Season · expedition</span><span>${w.field.n.caught} caught so far</span></div>`;
+    if (!c) html += 'No living individuals of this species to track.';
+    else {
+      const ev = Math.round(Primordial.evasion(c.g) * 100);
+      html += `<div class="tgt"><span>Target <b>#${c.id}</b> · evasion ${ev}% · age ${Math.floor(c.age / 62.5)} h</span><button class="sm" data-f="next">next individual →</button></div>`;
+      if (c.own) html += `<div class="note">This one is a holder's founder and is protected. Pick another individual.</div>`;
+      else {
+        html += '<div class="tiers">' + TIER_INFO.map(([n, dur], t) => {
+          const odds = Math.round(w.catchOdds(c, t) * 100), tok = Math.ceil(w.expeditionPrice(c, t, price) * 1.03);
+          return `<div class="tier"><span><b>${n}</b> · ${dur}</span><span class="o">${odds}%</span><span class="p">${isFinite(tok) ? fmt(tok) + ' PRIMORDIAL' : '–'}</span><button class="go" data-f="send" data-t="${t}" data-c="${c.id}" data-a="${tok}" ${FS.busy || !isFinite(tok) ? 'disabled' : ''}>Send</button></div>`;
+        }).join('') + '</div>';
+        if (sp.pop <= Primordial.FIELD.floor) html += `<div class="note warn">Only ${sp.pop} left. Hunters have stopped chasing this species; a catch could help end it.</div>`;
+        html += `<div class="note">Odds are the chance of a catch over the whole expedition, from this creature's genes. Caught: 50% burned, 50% to the Wild Reserve. Escaped: 95% back. Lost (it died or was caught first): 100% back.</div>`;
+      }
+    }
+    if (FS.msg) html += `<div class="note">${FS.msg}</div>`;
+    if (FS.mine.length) html += '<div class="mine">' + FS.mine.slice(-6).reverse().map(x => { const o = outcomeOf(x.ref) || (x.ref ? 'on its way' : 'pending'); return `<div><span>#${x.ref || '…'} · ${TIER_INFO[x.tier][0]} → creature #${x.cid}</span><span class="${o === 'caught' ? 'ok' : o === 'escaped' || o === 'lost' ? 'bad' : ''}">${o}</span></div>`; }).join('') + '</div>';
+    html += '<div class="board"><div><span class="mut">Hunters</span><span class="mut">caught</span></div>' + w.field.hunters.slice().sort((a, b) => b.caught - a.caught).map(h => `<div><span>${esc(h.name)} <span class="mut">${h.strat}</span></span><span>${h.caught}</span></div>`).join('') + `<div><span>All players</span><span>${w.field.n.byPlayers}</span></div></div>`;
+    if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+  }
+  // wallet: plain EIP-1193 calls, no library
+  const RH = { id: '0x1237', rpc: 'https://rpc.mainnet.chain.robinhood.com', exp: 'https://robinhoodchain.blockscout.com' };
+  const word = v => BigInt(v).toString(16).padStart(64, '0');
+  async function ensureWallet() {
+    const eth = window.ethereum; if (!eth) throw new Error('No wallet found. Open this page in a wallet browser or install a wallet extension.');
+    const [acct] = await eth.request({ method: 'eth_requestAccounts' });
+    if ((await eth.request({ method: 'eth_chainId' })).toLowerCase() !== RH.id) {
+      try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: RH.id }] }); }
+      catch (e) { await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId: RH.id, chainName: 'Robinhood Chain', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: [RH.rpc], blockExplorerUrls: [RH.exp] }] }); }
+    }
+    return acct;
+  }
+  const waitTx = async h => { for (let i = 0; i < 120; i++) { const r = await window.ethereum.request({ method: 'eth_getTransactionReceipt', params: [h] }); if (r) { if (r.status !== '0x1') throw new Error('transaction failed'); return r; } await new Promise(s => setTimeout(s, 2000)); } throw new Error('transaction not confirmed yet'); };
+  async function sendExpedition(cid, tier, tokens) {
+    FS.busy = true; FS.msg = 'Connecting your wallet…'; renderField(w.species[selSp - 1]);
+    try {
+      const acct = await ensureWallet(), amount = BigInt(tokens) * 10n ** 18n, eth = window.ethereum;
+      const allowance = BigInt(await eth.request({ method: 'eth_call', params: [{ to: LIVE.token, data: '0xdd62ed3e' + word(acct) + word(LIVE.expeditions) }, 'latest'] }));
+      if (allowance < amount) {
+        FS.msg = `Approve ${fmt(tokens)} PRIMORDIAL for this expedition in your wallet…`; renderField(w.species[selSp - 1]);
+        await waitTx(await eth.request({ method: 'eth_sendTransaction', params: [{ from: acct, to: LIVE.token, data: '0x095ea7b3' + word(LIVE.expeditions) + word(amount) }] }));
+      }
+      FS.msg = 'Confirm the expedition in your wallet…'; renderField(w.species[selSp - 1]);
+      const h = await eth.request({ method: 'eth_sendTransaction', params: [{ from: acct, to: LIVE.expeditions, data: '0xe43280eb' + word(cid) + word(tier) + word(amount) }] });
+      const x = { ref: 0, cid, tier, tx: h, at: Date.now() }; FS.mine.push(x); saveMine();
+      FS.msg = `Expedition sent. <a href="${RH.exp}/tx/${h}" target="_blank" rel="noopener">View transaction</a>. It reaches the world within about two minutes.`;
+      const rc = await waitTx(h), lg = rc.logs.find(l => l.address.toLowerCase() === LIVE.expeditions.toLowerCase());
+      if (lg) { x.ref = Number(BigInt(lg.topics[1])); saveMine(); }
+    } catch (e) { FS.msg = `<span class="warn">${esc(e.message || String(e))}</span>`; }
+    FS.busy = false; renderField(w.species[selSp - 1]);
+  }
+  $('dField').addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.f === 'next') { FS.pick++; renderField(w.species[selSp - 1]); }
+    if (b.dataset.f === 'send' && !FS.busy) sendExpedition(+b.dataset.c, +b.dataset.t, +b.dataset.a);
+  });
   window.__prim = { bloom, renderer, get w() { return w; }, get dist() { return dist; }, get az() { return az; }, setDist, target, setAz: a => { az = a; }, setFollow: f => { follow = f; }, step: n => { for (let i = 0; i < n; i++) { w.step(); if (i % 50 === 0) sample(); } }, hud: () => { updateTop(); updateReport(true); } };
 }
 </script>
