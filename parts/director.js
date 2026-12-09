@@ -202,6 +202,7 @@
     if (s.say && !fromEvent) { const c = s.id ? byId(s.id) : null; const line = s.id ? (c ? s.say(c) : null) : s.say(); if (line) narrate(line); }
   }
   function directorFrame(now, dt) {
+    if (camMode !== 'orbit') { idleSince = now; return; } // first-person modes: the visitor is in control
     if (!director) { if (now - idleSince > 60000 && !follow) setDirector(true); return; }
     if (!shot || now > shotUntil || (shot.id && !byId(shot.id))) startShot(chooseShot());
     let tx = 0, tz = 0;

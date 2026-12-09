@@ -94,6 +94,15 @@
   <div class="fx flash" id="flash"></div>
   <div class="ticker" id="ticker" aria-label="Live trades"></div>
   <div class="narr" id="narr" aria-live="polite"><span class="nk">The narrator</span><p id="narrP"></p></div>
+  <div class="fpx" id="fpx" hidden>
+    <div class="fp-top"><span class="fp-mode" id="fpMode">Field mode</span><span class="fp-hint" id="fpHint"></span><button id="fpExit">Exit ✕</button></div>
+    <div class="fp-cross" id="fpCross"><i></i></div>
+    <div class="fp-look" id="fpLook"></div>
+    <div class="fp-card" id="fpCard"></div>
+    <div class="fp-side" id="fpSide"></div>
+    <div class="fp-reveal" id="fpReveal"></div>
+    <div class="fp-move" id="fpMove"><button data-m="1" aria-label="Move forward">▲</button><button data-m="-1" aria-label="Move back">▼</button></div>
+  </div>
 </section>
 </figure>
   <div class="vrow" id="strip">
@@ -158,6 +167,41 @@
   .follow .nm { font-family: var(--serif); font-style: italic; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
   .follow .rl { font-size: 11px; color: var(--muted); }
   .follow button { width: 28px; height: 28px; padding: 0; justify-content: center; }
+  /* first-person modes */
+  .fpx { position: absolute; inset: 0; pointer-events: none; z-index: 6; font-family: var(--mono); }
+  .fpx > * { pointer-events: auto; }
+  .fpx .fp-cross, .fpx .fp-look, .fpx .fp-reveal { pointer-events: none; }
+  html[data-cam="field"] .narr, html[data-cam="chase"] .narr { display: none; }
+  .fp-top { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 16px; border-radius: 99px; background: rgba(5,5,7,0.72); border: 1px solid rgba(57,255,136,0.35); backdrop-filter: blur(8px); white-space: nowrap; max-width: calc(100% - 24px); }
+  .fp-mode { color: #39FF88; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
+  .fp-hint { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .fpx button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.18); color: var(--text); font: 500 11px var(--mono); letter-spacing: .06em; }
+  .fpx button:hover { background: rgba(255,255,255,0.08); }
+  .fpx button.go { border-color: rgba(57,255,136,0.55); color: #39FF88; } .fpx button.go:hover { background: rgba(57,255,136,0.12); } .fpx button[disabled] { opacity: .4; cursor: default; }
+  .fp-cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1.5px solid rgba(255,255,255,0.7); border-radius: 50%; display: none; }
+  .fp-cross i { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #fff; }
+  html[data-cam="field"] .fp-cross { display: block; } .fp-cross.on { border-color: #39FF88; box-shadow: 0 0 14px rgba(57,255,136,0.6); }
+  .fp-look { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); text-align: center; font-size: 12px; color: var(--text); white-space: nowrap; padding: 6px 12px; border-radius: 10px; background: rgba(5,5,7,0.72); }
+  .fp-look:empty { display: none; } html:not([data-cam="field"]) .fp-look { display: none; }
+  .fp-look b { color: #39FF88; font-weight: 500; } .fp-look span { color: var(--muted); }
+  .fp-card, .fp-side { position: absolute; bottom: 16px; width: min(380px, calc(100% - 24px)); padding: 14px 16px; border-radius: 14px; background: rgba(5,5,7,0.78); border: 1px solid var(--edge); backdrop-filter: blur(10px); font-size: 12px; color: var(--muted); }
+  .fp-card { left: 16px; } .fp-side { right: 16px; width: min(300px, calc(100% - 24px)); }
+  .fp-card:empty, .fp-side:empty { display: none; }
+  .fp-card h4 { margin: 0 0 2px; font: 600 20px var(--serif, serif); color: var(--text); } .fp-card .sub { margin-bottom: 10px; }
+  .fp-t { display: grid; grid-template-columns: 1fr 44px 1fr auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid rgba(255,255,255,0.06); }
+  .fp-t b { color: var(--text); font-weight: 500; } .fp-t .o { color: var(--text); text-align: right; } .fp-t .p { text-align: right; font-size: 11px; }
+  .fp-side .row { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid rgba(255,255,255,0.06); }
+  .fp-side .row:first-of-type { border-top: 0; } .fp-side .h { color: #39FF88; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 6px; }
+  .fp-side .on { color: var(--text); }
+  .fp-reveal { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.9); opacity: 0; transition: opacity .4s, transform .4s; text-align: center; }
+  .fp-reveal.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .fp-reveal b { display: block; font: 700 clamp(44px, 9vw, 96px)/1 var(--mono); letter-spacing: .08em; color: #39FF88; text-shadow: 0 0 40px rgba(57,255,136,0.5); }
+  .fp-reveal b.bad { color: #FF9F43; text-shadow: 0 0 40px rgba(255,159,67,0.45); } .fp-reveal span { display: inline-block; margin-top: 12px; padding: 6px 14px; border-radius: 10px; background: rgba(5,5,7,0.75); font-size: 14px; color: var(--text); }
+  .fp-move { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; gap: 10px; }
+  .fp-move button { width: 52px; height: 52px; padding: 0; display: grid; place-items: center; font-size: 18px; background: rgba(5,5,7,0.6); }
+  html[data-cam="field"] .fp-move { display: flex; }
+  @media (hover: hover) and (pointer: fine) { html[data-cam="field"] .fp-move { display: none; } }
+  @media (max-width: 720px) { .fp-hint { display: none; } .fp-side { display: none; } .fp-card { bottom: 10px; left: 10px; padding: 10px 12px; } .fp-card h4 { font-size: 16px; } .fp-card .sub { font-size: 11px; margin-bottom: 6px; } .fp-t { grid-template-columns: 1fr 36px auto; gap: 6px; padding: 4px 0; } .fp-t .p { display: none; } .fp-t b + * { display: none; } }
   @media (max-width: 1150px) { .tools .lbl { display: none; } .tools button { padding: 0 11px; } }
   @media (max-width: 860px) { .follow { display: none !important; } }
   @media (max-width: 680px) { :root { --botH: 116px; } .console { grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 10px 8px; padding: 10px 12px; } .tlw { grid-column: 1 / -1; grid-row: 1; } .play { grid-row: 2; } .tools { grid-row: 2; grid-column: 2; } .tl-head span:last-child { display: none; } .play #pause { width: 38px; height: 38px; } .speeds [data-s="1"] { display: none; } }
@@ -173,6 +217,8 @@
   </div>
   <div class="tools">
     <div class="follow" id="follow"></div>
+    <button id="fieldBtn" title="Walk the world at creature level and pick a target">⌖ <span class="lbl">Field mode</span></button>
+    <button id="huntBtn" title="Watch the AI hunters' live chases" hidden>◈ <span class="lbl">Hunts</span></button>
     <button id="dirBtn" class="on" title="The director camera finds the action. Drag or zoom to take over; it resumes after a minute.">🎥 <span class="lbl" id="dirLbl">Director</span></button>
     <button id="sndBtn" title="Ambient sound and creature calls">♪ <span class="lbl" id="sndLbl">Sound off</span></button>
     <button id="overview" title="See the whole world">◎ <span class="lbl">Overview</span></button>

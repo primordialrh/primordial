@@ -545,6 +545,8 @@
       shake *= 0.94; if (shake < 0.01) shake = 0;
       placeCam();
       syncCreatures(w);
+      if (camMode !== 'orbit' && frame % 6 === 0) fpFrame();
+      if (frame % 60 === 0) $('huntBtn').hidden = !w.field;
       stepParticles(w, dt);
       stepAtmosphere(w, dt);
       renderer.info.reset();
@@ -663,29 +665,139 @@
   }
   const waitTx = async h => { for (let i = 0; i < 120; i++) { const r = await window.ethereum.request({ method: 'eth_getTransactionReceipt', params: [h] }); if (r) { if (r.status !== '0x1') throw new Error('transaction failed'); return r; } await new Promise(s => setTimeout(s, 2000)); } throw new Error('transaction not confirmed yet'); };
   async function sendExpedition(cid, tier, tokens) {
-    FS.busy = true; FS.msg = 'Connecting your wallet…'; renderField(w.species[selSp - 1]);
+    const rf = () => { if (selSp) renderField(w.species[selSp - 1]); if (camMode !== 'orbit') fpFrame(true); };
+    FS.busy = true; FS.msg = 'Connecting your wallet…'; rf();
     try {
       const acct = await ensureWallet(), amount = BigInt(tokens) * 10n ** 18n, eth = window.ethereum;
       const allowance = BigInt(await eth.request({ method: 'eth_call', params: [{ to: LIVE.token, data: '0xdd62ed3e' + word(acct) + word(LIVE.expeditions) }, 'latest'] }));
       if (allowance < amount) {
-        FS.msg = `Approve ${fmt(tokens)} PRIMORDIAL for this expedition in your wallet…`; renderField(w.species[selSp - 1]);
+        FS.msg = `Approve ${fmt(tokens)} PRIMORDIAL for this expedition in your wallet…`; rf();
         await waitTx(await eth.request({ method: 'eth_sendTransaction', params: [{ from: acct, to: LIVE.token, data: '0x095ea7b3' + word(LIVE.expeditions) + word(amount) }] }));
       }
-      FS.msg = 'Confirm the expedition in your wallet…'; renderField(w.species[selSp - 1]);
+      FS.msg = 'Confirm the expedition in your wallet…'; rf();
       const h = await eth.request({ method: 'eth_sendTransaction', params: [{ from: acct, to: LIVE.expeditions, data: '0xe43280eb' + word(cid) + word(tier) + word(amount) }] });
       const x = { ref: 0, cid, tier, tx: h, at: Date.now() }; FS.mine.push(x); saveMine();
+      if (camMode !== 'orbit') fpAfterSend(x);
       FS.msg = `Expedition sent. <a href="${RH.exp}/tx/${h}" target="_blank" rel="noopener">View transaction</a>. It reaches the world within about two minutes.`;
       const rc = await waitTx(h), lg = rc.logs.find(l => l.address.toLowerCase() === LIVE.expeditions.toLowerCase());
       if (lg) { x.ref = Number(BigInt(lg.topics[1])); saveMine(); }
     } catch (e) { FS.msg = `<span class="warn">${esc(e.message || String(e))}</span>`; }
-    FS.busy = false; renderField(w.species[selSp - 1]);
+    FS.busy = false; rf();
   }
   $('dField').addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.f === 'next') { FS.pick++; renderField(w.species[selSp - 1]); }
     if (b.dataset.f === 'send' && !FS.busy) sendExpedition(+b.dataset.c, +b.dataset.t, +b.dataset.a);
   });
-  window.__prim = { bloom, renderer, get w() { return w; }, get dist() { return dist; }, get az() { return az; }, setDist, target, setAz: a => { az = a; }, setFollow: f => { follow = f; }, step: n => { for (let i = 0; i < n; i++) { w.step(); if (i % 50 === 0) sample(); } }, hud: () => { updateTop(); updateReport(true); } };
+
+  // ---------- first person: field mode, expedition cam, hunter cams (presentation only) ----------
+  const FPX = { lock: 0, hunter: 0, watch: null, revealUntil: 0, nextAt: 0, lastLook: 0 };
+  const STRAT = { easy: 'easy catches', herd: 'follows the herd', rare: 'rare genomes' };
+  const tierRows = c => {
+    const open = !!w.field, price = w.mkt.price;
+    return TIER_INFO.map(([n, dur], t) => {
+      const odds = Math.round(w.catchOdds(c, t) * 100), tok = Math.ceil(w.expeditionPrice(c, t, price) * 1.03);
+      return `<div class="fp-t"><span><b>${n}</b> ${dur}</span><span class="o">${odds}%</span><span class="p">${isFinite(tok) ? fmt(tok) + ' PRIMORDIAL' : '–'}</span><button class="go" data-fp="send" data-t="${t}" data-c="${c.id}" data-a="${tok}" ${!open || !fieldOn() || FS.busy || !isFinite(tok) ? 'disabled' : ''}>Send</button></div>`;
+    }).join('');
+  };
+  function reveal(big, small, good) {
+    const r = $('fpReveal'); r.innerHTML = `<b class="${good ? '' : 'bad'}">${big}</b><span>${small}</span>`; r.classList.add('show');
+    FPX.revealUntil = performance.now() + 4500;
+  }
+  function onCamMode(m) {
+    $('fpx').hidden = m === 'orbit';
+    $('fpMode').textContent = m === 'field' ? 'Field mode' : FPX.hunter ? 'Hunter cam' : 'Expedition cam';
+    $('fpHint').textContent = m === 'field' ? 'WASD or arrows to move · drag to look · click a creature to target · Esc to exit' : 'drag to circle · Esc to exit';
+    if (m === 'orbit') { FPX.hunter = 0; FPX.watch = null; $('fpReveal').classList.remove('show'); }
+    $('fieldBtn').classList.toggle('on', m === 'field'); $('huntBtn').classList.toggle('on', m === 'chase' && !!FPX.hunter);
+    fpFrame(true);
+  }
+  function onFieldPick(c) { FPX.lock = c.id; fpFrame(true); }
+  function fpAfterSend(x) { watchExpedition(x); }
+  function watchExpedition(x) { const c = w.creatures.find(q => q.id === x.cid); if (c) { selC = c; selSp = c.sp; } FPX.hunter = 0; FPX.watch = x; setCamMode('chase', { cid: x.cid }); }
+  function watchHunter(id) {
+    const h = w.field && w.field.hunters.find(q => q.id === id); if (!h || !h.cid) return false;
+    const c = w.creatures.find(q => q.id === h.cid);
+    FPX.hunter = id; FPX.watch = null; FPX.cid = h.cid; FPX.spName = c ? w.species[c.sp - 1].name : ''; FPX.nextAt = 0; if (c) { selC = c; selSp = c.sp; } setCamMode('chase', { cid: h.cid }); return true;
+  }
+  function watchNextHunter() {
+    if (!w.field) return;
+    const act = w.field.hunters.filter(h => h.cid), cur = act.findIndex(h => h.id === FPX.hunter);
+    if (act.length) watchHunter(act[(cur + 1) % act.length].id);
+    else { setCamMode('field'); reveal('Quiet', 'All six hunters are resting. One will set out soon.', true); }
+  }
+  const caughtBy = cid => { const t = w.field && w.field.today.find(x => x.cid === cid); return t ? t.by : null; };
+  function fpFrame(force) {
+    if (camMode === 'orbit') return;
+    const now = performance.now();
+    if (FPX.revealUntil && now > FPX.revealUntil) { $('fpReveal').classList.remove('show'); FPX.revealUntil = 0; }
+    let card = '', side = '';
+    if (camMode === 'field') {
+      // what's under the crosshair
+      ndc.set(0, 0); ray.setFromCamera(ndc, cam);
+      let best = null, bd = 1e9;
+      for (const c of w.creatures) {
+        const v = vis.get(c.id); if (!v) continue;
+        const dd = (v.x - cam.position.x) ** 2 + (v.z - cam.position.z) ** 2; if (dd > 900) continue;
+        p3.set(v.x, (v.y || 0) + 0.2, v.z);
+        const d = ray.ray.distanceSqToPoint(p3), lim = Math.max(0.6, scaleOf(c) * 1.6);
+        if (d < lim * lim && dd < bd) { bd = dd; best = c; }
+      }
+      $('fpCross').classList.toggle('on', !!best);
+      const look = best ? `<b>${esc(w.species[best.sp - 1].name)}</b> #${best.id}<br><span>evasion ${Math.round(Primordial.evasion(best.g) * 100)}% · ${Math.round(Math.sqrt(bd))} m · click to target</span>` : '';
+      if ($('fpLook').innerHTML !== look) $('fpLook').innerHTML = look;
+      const c = FPX.lock && w.creatures.find(q => q.id === FPX.lock);
+      if (c) {
+        const sp = w.species[c.sp - 1];
+        card = `<h4>${esc(sp.name)}</h4><div class="sub">#${c.id} · evasion ${Math.round(Primordial.evasion(c.g) * 100)}% · speed ${c.g.speed.toFixed(2)} · armor ${c.g.armor.toFixed(2)}${c.own ? ' · <b>protected founder</b>' : ''}</div>`;
+        if (!c.own) card += tierRows(c);
+        if (!w.field && fieldOn()) { const s = Math.max(0, SEASON_START + LIVE.rules.field * 86400000 - Date.now()); card += `<div class="sub" style="margin:8px 0 0">Field Season opens in ${Math.floor(s / 3600000)}h ${String(Math.floor(s / 60000) % 60).padStart(2, '0')}m. Scout your target now.</div>`; }
+        if (FS.msg) card += `<div class="sub" style="margin:8px 0 0">${FS.msg}</div>`;
+      } else if (FPX.lock) card = `<h4>Gone</h4><div class="sub">Your target is no longer in the world. Find another.</div>`;
+      else card = `<div class="sub" style="margin:0">Walk up to any creature and click it to see its odds and send an expedition.</div>`;
+    } else if (FPX.hunter && w.field) {
+      const h = w.field.hunters.find(q => q.id === FPX.hunter), c = w.creatures.find(q => q.id === chase.cid);
+      if (h && FPX.cid === chase.cid && h.cid !== chase.cid && !FPX.nextAt) {
+        const by = caughtBy(chase.cid);
+        if (by === 'hunter:' + h.id) reveal('Caught', `${esc(h.name)} took the ${esc(FPX.spName || 'creature')} out of the world.`, true);
+        else if (by) reveal('Taken', `Someone else caught it first.`, false);
+        else reveal('Escaped', `${h.name} gave up the chase.`, false);
+        FPX.nextAt = now + 5000;
+      }
+      if (FPX.nextAt && now > FPX.nextAt) { watchNextHunter(); return; }
+      if (c && h) card = `<h4>${esc(h.name)}</h4><div class="sub">${STRAT[h.strat]} · ${h.caught} caught so far</div><div class="fp-t" style="grid-template-columns:1fr auto"><span>Chasing <b>${esc(w.species[c.sp - 1].name)}</b> #${c.id}</span><span>evasion ${Math.round(Primordial.evasion(c.g) * 100)}%</span></div><div class="fp-t" style="grid-template-columns:1fr auto"><span>${TIER_INFO[h.tier][0]}</span><span>${Math.max(0, Math.round((h.until - w.tick) * 57.6 / 60))} min left</span></div>`;
+      side = '<div class="h">Hunters</div>' + w.field.hunters.map(q => `<div class="row"><span class="${q.id === FPX.hunter ? 'on' : ''}">${esc(q.name)} <span class="mut">${STRAT[q.strat]}</span></span>${q.cid ? `<button data-fp="hunter" data-h="${q.id}">${q.id === FPX.hunter ? 'watching' : 'watch'}</button>` : '<span>resting</span>'}</div>`).join('');
+    } else if (FPX.watch) {
+      const x = FPX.watch, o = x.ref ? outcomeOf(x.ref) : null, c = w.creatures.find(q => q.id === x.cid);
+      if (o && o !== 'tracking' && !x.revealed) {
+        x.revealed = 1;
+        if (o === 'caught') reveal('Caught', `It's yours. Creature #${x.cid} has left the world for good.`, true);
+        else if (o === 'escaped') reveal('Escaped', `It got away. 95% of your tokens are on their way back.`, false);
+        else reveal('Lost', `Your target was gone before you reached it. Full refund.`, false);
+      }
+      const status = !x.ref ? 'confirming on-chain…' : o === 'tracking' ? 'tracking · the world rolls every 57.6 s' : o ? o : 'on its way into the world (about 2 min)';
+      card = `<h4>${TIER_INFO[x.tier][0]} expedition</h4><div class="sub">Target #${x.cid}${c ? ' · ' + esc(w.species[c.sp - 1].name) + ' · evasion ' + Math.round(Primordial.evasion(c.g) * 100) + '%' : ''}</div><div class="fp-t" style="grid-template-columns:1fr auto"><span>Status</span><b>${status}</b></div>`;
+    }
+    // the visitor's own expeditions, to jump between
+    const mine = FS.mine.filter(x => x.ref && outcomeOf(x.ref) === 'tracking' || !x.ref || !outcomeOf(x.ref)).slice(-4);
+    if (!FPX.hunter && mine.length) side = '<div class="h">Your expeditions</div>' + mine.map((x, i) => `<div class="row"><span>${TIER_INFO[x.tier][0]} → #${x.cid}</span><button data-fp="watch" data-i="${FS.mine.indexOf(x)}">watch</button></div>`).join('');
+    if (force || $('fpCard').dataset.h !== card) { $('fpCard').dataset.h = card; $('fpCard').innerHTML = card; }
+    if (force || $('fpSide').dataset.h !== side) { $('fpSide').dataset.h = side; $('fpSide').innerHTML = side; }
+  }
+  $('fieldBtn').addEventListener('click', () => setCamMode(camMode === 'field' ? 'orbit' : 'field'));
+  $('huntBtn').addEventListener('click', () => { if (camMode === 'chase' && FPX.hunter) setCamMode('orbit'); else watchNextHunter(); });
+  $('fpExit').addEventListener('click', () => setCamMode('orbit'));
+  $('fpx').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-fp]'); if (!b) return;
+    if (b.dataset.fp === 'send' && !FS.busy) { selSp = (w.creatures.find(q => q.id === +b.dataset.c) || {}).sp || selSp; sendExpedition(+b.dataset.c, +b.dataset.t, +b.dataset.a); }
+    if (b.dataset.fp === 'hunter') watchHunter(+b.dataset.h);
+    if (b.dataset.fp === 'watch') watchExpedition(FS.mine[+b.dataset.i]);
+  });
+  for (const b of $('fpMove').querySelectorAll('button')) {
+    b.addEventListener('pointerdown', () => { fpMove = +b.dataset.m; });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { fpMove = 0; });
+  }
+  window.__prim = { fp: { mode: () => camMode, set: setCamMode, pos: fp, reveal }, bloom, renderer, get w() { return w; }, get dist() { return dist; }, get az() { return az; }, setDist, target, setAz: a => { az = a; }, setFollow: f => { follow = f; }, step: n => { for (let i = 0; i < n; i++) { w.step(); if (i % 50 === 0) sample(); } }, hud: () => { updateTop(); updateReport(true); } };
 }
 </script>
 </body>

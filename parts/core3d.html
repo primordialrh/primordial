@@ -827,7 +827,69 @@ window.THREE = THREE;
   const target = new THREE.Vector3(-14, 0, 0);
   let dist = 30, az = 0.35, shake = 0;
   const EL = 0.74, tmpDir = new THREE.Vector3();
+  // ---------- first-person modes (presentation only: nothing here touches the simulation) ----------
+  // 'orbit' = the usual view. 'field' = walk the world at creature level. 'chase' = ride along behind one creature
+  // (your expedition's target, or an AI hunter's).
+  let camMode = 'orbit';
+  const fp = { x: 0, z: 0, yaw: 0, pitch: -0.12, y: 0 }, chase = { cid: 0, px: 0, pz: 0, py: 0, ok: false, lx: 0, lz: 0, ly: 0 }, keys = new Set();
+  const FP_FOV = 62;
+  function setCamMode(m, opts) {
+    if (m === camMode && !opts) return;
+    const prev = camMode; camMode = m;
+    if (m !== 'orbit') {
+      if (typeof setDirector === 'function') setDirector(false);
+      follow = false;
+      if (prev === 'orbit') { fp.x = target.x; fp.z = target.z + 6; fp.yaw = Math.PI; fp.pitch = -0.12; }
+      cam.fov = FP_FOV; tiltH.enabled = tiltV.enabled = false;
+    } else {
+      cam.fov = 34; applyQuality();
+      target.set(cam.position.x, target.y, cam.position.z); setDist(16);
+    }
+    if (m === 'chase') { chase.cid = opts.cid; chase.ok = false; }
+    cam.updateProjectionMatrix();
+    document.documentElement.dataset.cam = m;
+    if (typeof onCamMode === 'function') onCamMode(m, prev);
+  }
+  function placeFP() {
+    if (camMode === 'field') {
+      const f = 0.16 * (keys.has('shift') ? 2.4 : 1), sx = Math.sin(fp.yaw), cz = Math.cos(fp.yaw);
+      let mx = 0, mz = 0;
+      if (keys.has('w') || keys.has('arrowup') || fpMove > 0) { mx -= sx; mz -= cz; }
+      if (keys.has('s') || keys.has('arrowdown') || fpMove < 0) { mx += sx; mz += cz; }
+      if (keys.has('a')) { mx -= cz; mz += sx; }
+      if (keys.has('d')) { mx += cz; mz -= sx; }
+      if (keys.has('arrowleft')) fp.yaw += 0.03;
+      if (keys.has('arrowright')) fp.yaw -= 0.03;
+      fp.x = Math.max(-GW / 2 + 1, Math.min(GW / 2 - 1, fp.x + mx * f)); fp.z = Math.max(-GH / 2 + 1, Math.min(GH / 2 - 1, fp.z + mz * f));
+      const gy = Math.max(WATER_Y, heightAt(fp.x, fp.z)) + 1.1;
+      fp.y += (gy - fp.y) * 0.15;
+      cam.position.set(fp.x, fp.y, fp.z);
+      tmpDir.set(-Math.sin(fp.yaw) * Math.cos(fp.pitch), Math.sin(fp.pitch), -Math.cos(fp.yaw) * Math.cos(fp.pitch));
+      cam.lookAt(fp.x + tmpDir.x, fp.y + tmpDir.y, fp.z + tmpDir.z);
+    } else {
+      // chase: stay a few body lengths behind the target, at its height, looking at it
+      const c = w.creatures.find(q => q.id === chase.cid), v = vis.get(chase.cid);
+      if (v && v.gone === undefined) { chase.lx = v.x; chase.lz = v.z; chase.ly = (v.y || 0) + 0.25; }
+      else if (c) { chase.lx = c.x / 10 - GW / 2; chase.lz = c.y / 10 - GH / 2; chase.ly = creatureY(w, c, chase.lx, chase.lz) + 0.25; }
+      const s = c ? scaleOf(c) : 0.6, back = 2.6 + s * 6, up = 0.7 + s * 1.6;
+      if (!chase.ok) { chase.px = chase.lx + back; chase.pz = chase.lz + back * 0.3; chase.py = chase.ly + up; chase.ok = true; }
+      let dx = chase.px - chase.lx, dz = chase.pz - chase.lz; const d = Math.hypot(dx, dz) || 1;
+      dx /= d; dz /= d;
+      const wx = chase.lx + dx * back, wz = chase.lz + dz * back, wy = Math.max(Math.max(WATER_Y, heightAt(wx, wz)) + 0.4, chase.ly + up);
+      chase.px += (wx - chase.px) * 0.06; chase.pz += (wz - chase.pz) * 0.06; chase.py += (wy - chase.py) * 0.06;
+      cam.position.set(chase.px, chase.py, chase.pz);
+      cam.lookAt(chase.lx, chase.ly, chase.lz);
+    }
+    if (shake > 0) { cam.position.x += (Math.random() - 0.5) * shake * 0.3; cam.position.y += (Math.random() - 0.5) * shake * 0.3; }
+    // keep the light, fog and weather centred where we are
+    target.set(cam.position.x, Math.max(WATER_Y, heightAt(cam.position.x, cam.position.z)), cam.position.z);
+    scene.fog.density = 0.022 * (cur.haze || 1) * (1 + weather.rain * 0.6);
+    sun.position.copy(target).addScaledVector(sunDir.y > 0.05 ? sunDir : tmpDir.set(sunDir.x, 0.12, sunDir.z).normalize(), 80); sun.target.position.copy(target);
+    const sc = sun.shadow.camera; sc.left = -18; sc.right = 18; sc.top = 18; sc.bottom = -18; sc.near = 1; sc.far = 200; sc.updateProjectionMatrix();
+  }
+  let fpMove = 0;
   function placeCam() {
+    if (camMode !== 'orbit') return placeFP();
     target.x = Math.max(-GW / 2 - 12, Math.min(GW / 2 + 12, target.x)); target.z = Math.max(-GH / 2 - 12, Math.min(GH / 2 + 12, target.z));
     const ty = Math.max(WATER_Y, heightAt(target.x, target.z));
     target.y += (ty - target.y) * 0.1;
@@ -883,6 +945,7 @@ window.THREE = THREE;
   cv.addEventListener('pointermove', e => {
     const p = ptrs.get(e.pointerId); if (!p) return;
     p.x = e.clientX; p.y = e.clientY;
+    if (drag === 'pinch' && pinch && ptrs.size >= 2 && camMode === 'field') { const t = two(); fpMove = t.d > pinch.d0 * 1.08 ? 1 : t.d < pinch.d0 * 0.92 ? -1 : 0; return; }
     if (drag === 'pinch' && pinch && ptrs.size >= 2) {
       const t = two();
       setDist(pinch.dist0 * pinch.d0 / Math.max(10, t.d));
@@ -894,6 +957,8 @@ window.THREE = THREE;
     if (!drag || drag === 'pinch') return;
     const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     if (moved > 4) cv.classList.add('drag');
+    if (camMode === 'field') { fp.yaw += dx * 0.004; fp.pitch = Math.max(-1.1, Math.min(0.6, fp.pitch + dy * 0.003)); return; }
+    if (camMode === 'chase') { const a = dx * 0.006; const ox = chase.px - chase.lx, oz = chase.pz - chase.lz; chase.px = chase.lx + ox * Math.cos(a) - oz * Math.sin(a); chase.pz = chase.lz + ox * Math.sin(a) + oz * Math.cos(a); return; }
     if (drag === 'rot') { az -= dx * 0.006; return; }
     if (moved > 4) follow = false;
     panBy(dx, dy);
@@ -904,6 +969,7 @@ window.THREE = THREE;
     if (drag === 'pinch') {
       if (ptrs.size === 1) { const r = [...ptrs.values()][0]; drag = 'pan'; lx = r.x; ly = r.y; moved = 99; pinch = null; }
       else if (ptrs.size === 0) { drag = null; pinch = null; cv.classList.remove('drag'); }
+      fpMove = 0;
       return;
     }
     if (ptrs.size) return;
@@ -913,8 +979,18 @@ window.THREE = THREE;
   cv.addEventListener('gesturestart', e => e.preventDefault()); // iOS: don't zoom the page itself
   cv.addEventListener('pointerup', lift);
   cv.addEventListener('pointercancel', lift);
-  cv.addEventListener('wheel', e => { e.preventDefault(); setDist(dist * (e.deltaY < 0 ? 1 / 1.12 : 1.12)); }, { passive: false });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (camMode === 'field') { const k = e.deltaY < 0 ? 1.2 : -1.2; fp.x -= Math.sin(fp.yaw) * k; fp.z -= Math.cos(fp.yaw) * k; return; }
+    if (camMode === 'chase') return;
+    setDist(dist * (e.deltaY < 0 ? 1 / 1.12 : 1.12));
+  }, { passive: false });
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  addEventListener('keydown', e => { if (camMode === 'field' && !typing()) { keys.add(e.key.toLowerCase()); if (/^arrow/i.test(e.key) || e.key === ' ') e.preventDefault(); } });
+  addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+  addEventListener('blur', () => keys.clear());
   addEventListener('keydown', e => {
+    if (camMode !== 'orbit' && e.key === 'Escape') { setCamMode('orbit'); return; }
     if (e.key === 'q' || e.key === 'Q') az += 0.12;
     if (e.key === 'e' || e.key === 'E') az -= 0.12;
     if (e.key === 'Escape') select(null);
@@ -933,7 +1009,9 @@ window.THREE = THREE;
       if (d < lim * lim && d < bd) { bd = d; best = c; }
     }
     if (!best) return;
-    selSp = best.sp; selC = best; follow = true;
+    selSp = best.sp; selC = best;
+    if (camMode !== 'orbit') { if (typeof onFieldPick === 'function') onFieldPick(best); showSpecimen(); return; }
+    follow = true;
     if (dist > 18) setDist(14);
     showSpecimen();
   }
