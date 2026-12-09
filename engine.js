@@ -227,6 +227,7 @@
     this.pressure = {};
     this.light = 1; this.coldness = 0; this.tide = 0;
     this.marketTick = opts.marketTick || simulatedTicks(opts.marketScenario, this.ticksPerDay);
+    this.rules = opts.rules || {}; // rule versions that switch on at a fixed day (e.g. { field: 4 }); not part of the state until they do
     this.dayTrades = [];
     this.mkt = { hour: -1, price: 0, buy: 0, sell: 0, holders: 0, flow: 0, ath: 0, sunMul: 1, fert: 1, mul: 1, famine: -1, bloom: -1, golden: -1, last: {}, today: [], own: {}, q: [], B: 0, S: 0, hb: 0, hs: 0, ph: [], ih: '' };
     this.eraState = SEASON.eras.map(e => ({ id: e.id, opened: false, achieved: null, forced: false, pressured: false, forceAt: e.start + (e.end - e.start) * (0.75 + this.rng() * 0.23) }));
@@ -547,6 +548,7 @@
 
   P.step = function () {
     this.tick++;
+    if (!this.field && this.rules.field != null && this.tick > this.rules.field * this.ticksPerDay) this._fieldOpen();
     this._season();
     this._market();
     this.longNight = this.light < 0.35;
@@ -664,6 +666,7 @@
         this.counters.births++;
       }
     }
+    if (this.field) this._field();
     // cleanup
     let w = 0;
     for (let i = 0; i < this.creatures.length; i++) {
@@ -704,7 +707,8 @@
       eraState: this.eraState, eventState: this.eventState, records: this.records, counters: this.counters, discoveries: this.discoveries,
       terrain: this.terrain, vent: this.vent, food: this.food,
       creatures: this.creatures, species: this.species,
-      stats: this.stats ? { pop: this.stats.pop, top: this.stats.top, living: this.stats.living.map(s => s.id) } : null
+      stats: this.stats ? { pop: this.stats.pop, top: this.stats.top, living: this.stats.living.map(s => s.id) } : null,
+      ...(this.field ? { field: this.field } : {}) // Field Season: only in the state from its first day, so earlier days hash exactly as before
     };
   };
   P.stateJSON = function () { return PF.canon(this.state()); };
@@ -736,6 +740,13 @@
     });
     rec.market = this.mkt.today.slice(); this.mkt.today = [];
     rec.trades = this.dayTrades; this.dayTrades = []; // every trade the day took in, for anyone replaying it
+    if (this.field) {
+      // every creature captured today, by a player or a hunter: the leaves of the day's capture root (specimen proofs)
+      const caps = this.field.today; this.field.today = [];
+      rec.captures = caps; rec.captureLeaves = caps.map(c => PF.captureLeaf(d, c.cid, c.sp, c.by, PF.unhex(c.gb)));
+      rec.captureRoot = PF.hex(PF.merkleRoot(rec.captureLeaves));
+      rec.expeditions = this.field.done; this.field.done = [];
+    }
     this.dayLog.push(rec);
     if (this.keepCheckpoints) {
       this.checkpoints.set(d + 1, json);
@@ -763,12 +774,106 @@
     w.bucketSize = 40; w.BW = Math.ceil(w.W / w.bucketSize); w.BH = Math.ceil(w.H / w.bucketSize);
     w.buckets = Array.from({ length: w.BW * w.BH }, () => []);
     w.marketTick = (opts && opts.marketTick) || simulatedTicks(opts && opts.marketScenario, w.ticksPerDay); w.dayTrades = [];
+    w.rules = (opts && opts.rules) || {}; if (s.field) { w.field = s.field; w.field.today = []; w.field.done = []; } // like mkt.today: already sealed into that day
     if (w.mkt) w.mkt.today = []; // the checkpoint is end-of-day: its readings were already sealed into that day
     w.vrf = (opts && opts.vrf) || (d => PF.sha256(PF.utf8('simulated-vrf/' + w.seasonTag + '/' + w.seed + '/' + d)));
     const prev = PF.sha256(PF.utf8(typeof json === 'string' ? json : PF.canon(s)));
     w._beginDay(w.tick / w.ticksPerDay, prev);
     return w;
   };
+
+
+  // ---------- Field Season (rules v2): expeditions and AI hunters ----------
+  // From the sunrise of rules.field, creatures can be captured. Players send expeditions (on-chain, read from the
+  // feed like trades); AI hunters inside the world run their own. An expedition tracks one creature for a fixed
+  // number of steps; every step it may catch it, with a chance set by the expedition's tier and the creature's own
+  // genes (fast, alert, armoured or winged creatures escape more). A caught creature leaves the world for good.
+  // Hunters never chase a species at or below FIELD.floor, never chase holder lines, and never touch the token.
+  const FIELD = {
+    tiers: [{ name: 'Scout', steps: 125, base: 0.004, skill: 0.35 }, { name: 'Tracker', steps: 250, base: 0.004, skill: 0.6 }, { name: 'Deep expedition', steps: 500, base: 0.004, skill: 0.85 }],
+    floor: 10,
+    hunters: [['Rook', 'easy'], ['Tally', 'easy'], ['Marrow', 'herd'], ['Quill', 'herd'], ['Vesper', 'rare'], ['Warden', 'rare']],
+    start: 90 // an idle hunter sets out on average once every this many steps
+  };
+  // how hard a creature is to catch, 0..0.95 (no exp/log/pow: plain arithmetic is identical in every JS engine)
+  const evasion = g => Math.min(0.95, 0.5 * g.speed + 0.3 * g.sense + 0.4 * g.armor + (g.wings > 0.5 ? 0.2 : 0));
+  const catchChance = (tier, g) => { const t = FIELD.tiers[tier], e = evasion(g); return t.base * (1 - e * (1 - t.skill)); };
+
+  P._fieldOpen = function () {
+    this.field = { opened: this.tick, hunters: FIELD.hunters.map(([name, strat], i) => ({ id: i + 1, name, strat, cid: 0, tier: 0, until: 0, caught: 0 })),
+      exp: [], today: [], done: [], n: { sent: 0, caught: 0, escaped: 0, lost: 0, byHunters: 0, byPlayers: 0 } };
+    this.log('era', 'Field Season opens. Expeditions can now capture creatures, and six AI hunters set out into the world.', { field: 1 });
+  };
+
+  P._fieldTarget = function (h, byId, taken) {
+    const ok = c => !c.dead && !c.own && !taken.has(c.id) && this.species[c.sp - 1].pop > FIELD.floor;
+    let best = null, bv = -1;
+    if (h.strat === 'easy') { for (const c of this.creatures) if (ok(c)) { const v = 1 - evasion(c.g); if (v > bv) { bv = v; best = c; } } }
+    else if (h.strat === 'rare') { for (const c of this.creatures) if (ok(c)) { const sp = this.species[c.sp - 1], v = this.dist(c.g, sp.rep) / sp.pop; if (v > bv) { bv = v; best = c; } } }
+    else {
+      let top = null; for (const sp of this.species) if (sp.pop > FIELD.floor && (!top || sp.pop > top.pop)) top = sp;
+      if (top) { const pool = this.creatures.filter(c => c.sp === top.id && ok(c)); if (pool.length) best = pool[Math.floor(this.rng() * pool.length)]; }
+    }
+    return best;
+  };
+
+  P._fieldCatch = function (c, by, ref, kind) {
+    const f = this.field, sp = this.species[c.sp - 1];
+    c.dead = true; c.caught = by;
+    f.today.push({ cid: c.id, sp: c.sp, by, ref, gb: PF.hex(PF.genomeBytes(c.g, TRAITS)), tick: this.tick });
+    f.n.caught++; if (kind === 'h') f.n.byHunters++; else f.n.byPlayers++;
+    return sp;
+  };
+
+  P._field = function () {
+    const f = this.field, rng = this.rng, byId = new Map();
+    for (const c of this.creatures) if (!c.dead) byId.set(c.id, c);
+    // 1. new player expeditions, from the reading of step t-2 (sent on-chain, published in the feed)
+    const k = this.tick - 2;
+    if (k >= f.opened - 2) {
+      const r = this.marketTick(k);
+      for (const e of (r && r.exp) || []) {
+        const [ref, wallet, cid, tier] = e, c = byId.get(cid);
+        f.n.sent++;
+        if (!c || c.own || !(tier >= 0 && tier < FIELD.tiers.length)) { f.done.push([ref, cid, 'lost', this.tick]); f.n.lost++; continue; }
+        f.exp.push({ ref, by: wallet, cid, tier, until: this.tick + FIELD.tiers[tier].steps });
+      }
+    }
+    // 2. every running expedition, players first (in the order they arrived), then the hunters
+    const keep = [];
+    for (const e of f.exp) {
+      const c = byId.get(e.cid);
+      if (!c || c.dead) { f.done.push([e.ref, e.cid, 'lost', this.tick]); f.n.lost++; continue; }
+      if (rng() < catchChance(e.tier, c.g)) {
+        const sp = this._fieldCatch(c, e.by, e.ref, 'p'); f.done.push([e.ref, e.cid, 'caught', this.tick]);
+        this.log('field', `${e.by.slice(0, 6)}…${e.by.slice(-4)} captured a ${sp.name} (#${c.id}).`, { addr: e.by, cid: c.id, speciesId: sp.id });
+        continue;
+      }
+      if (this.tick >= e.until) { f.done.push([e.ref, e.cid, 'escaped', this.tick]); f.n.escaped++; continue; }
+      keep.push(e);
+    }
+    f.exp = keep;
+    const taken = new Set(f.exp.map(e => e.cid));
+    for (const h of f.hunters) if (h.cid) taken.add(h.cid);
+    for (const h of f.hunters) {
+      if (!h.cid) {
+        if (rng() * FIELD.start >= 1) continue;
+        const c = this._fieldTarget(h, byId, taken);
+        if (!c) continue;
+        h.cid = c.id; h.tier = h.strat === 'easy' ? 0 : h.strat === 'herd' ? 1 : 2; h.until = this.tick + FIELD.tiers[h.tier].steps; taken.add(c.id);
+        continue;
+      }
+      const c = byId.get(h.cid);
+      if (!c || c.dead || this.species[c.sp - 1].pop <= FIELD.floor) { h.cid = 0; continue; }
+      if (rng() < catchChance(h.tier, c.g)) {
+        const sp = this._fieldCatch(c, 'hunter:' + h.id, 0, 'h'); h.caught++; h.cid = 0;
+        if (rng() < 0.25) this.log('field', `${h.name} captured a ${sp.name} (#${c.id}).`, { hunter: h.id, cid: c.id, speciesId: sp.id });
+        continue;
+      }
+      if (this.tick >= h.until) h.cid = 0;
+    }
+  };
+  P.catchOdds = function (c, tier) { const t = FIELD.tiers[tier], p = catchChance(tier, c.g); let miss = 1; for (let i = 0; i < t.steps; i++) miss *= 1 - p; return 1 - miss; }; // for display only
 
   P._reseed = function () {
     // Safety net: life never fully dies; a few survivors drift in from the edge.
@@ -1004,5 +1109,5 @@
     };
   };
 
-  return { World, SEASON, TRAITS, T, mulberry32, simulatedFeed, simulatedTicks, MKT_PROTECT, HOLDER_MIN_USD, HOLDER_PER_HOUR, Proof: PF, PARAMS: { SPLIT }, BRAIN, BEHAVIOURS, think, soft, probeBrain, instinctBrain };
+  return { World, SEASON, TRAITS, T, FIELD, evasion, mulberry32, simulatedFeed, simulatedTicks, MKT_PROTECT, HOLDER_MIN_USD, HOLDER_PER_HOUR, Proof: PF, PARAMS: { SPLIT }, BRAIN, BEHAVIOURS, think, soft, probeBrain, instinctBrain };
 });

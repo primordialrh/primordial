@@ -100,5 +100,7 @@
   // fossil leaf: 0x01 | uint32 id | uint32 parent | uint32 bornTick | uint32 diedTick | uint32 peak | bytes11 genome
   const fossilLeaf = (id, parent, born, died, peak, gb) => sha256(concat(Uint8Array.of(1), uint(id, 4), uint(parent, 4), uint(born, 4), uint(died, 4), uint(peak, 4), gb));
 
-  return { sha256, utf8, hex, unhex, concat, uint, canon, merkleRoot, merkleProof, merkleVerify, genomeBytes, speciesLeaf, fossilLeaf };
+  // a captured creature (Field Season): what a specimen proves. by = the capturing wallet, or 'hunter:<n>'
+  const captureLeaf = (day, cid, sp, by, gb) => sha256(concat(Uint8Array.of(2), uint(day, 2), uint(cid, 4), uint(sp, 4), sha256(utf8(String(by).toLowerCase())), gb));
+  return { sha256, utf8, hex, unhex, concat, uint, canon, merkleRoot, merkleProof, merkleVerify, genomeBytes, speciesLeaf, fossilLeaf, captureLeaf };
 });
