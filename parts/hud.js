@@ -624,7 +624,7 @@
     const openMs = SEASON_START + LIVE.rules.field * 86400000;
     if (!w.field) {
       const s = Math.max(0, openMs - Date.now()), hh = Math.floor(s / 3600000), mm = Math.floor(s / 60000) % 60;
-      const html = `<div class="rh"><span>Field Season</span><span>opens in ${hh}h ${String(mm).padStart(2, '0')}m</span></div>At sunrise on day ${LIVE.rules.field} you can send expeditions after any creature here. Catch one and it leaves the world for good and becomes your specimen. Half of what you lock is burned and half goes to the Wild Reserve. If it escapes, 95% comes back.`;
+      const html = `<div class="rh"><span>Field Season</span><span>opens in ${hh}h ${String(mm).padStart(2, '0')}m</span></div>At sunrise on day ${LIVE.rules.field} you can send expeditions after any creature here. Catch one and it leaves the world for good and becomes your specimen. What you lock goes to the Wild Reserve, which pays specimen holders. If it escapes, 95% comes back.`;
       if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
       return;
     }
@@ -641,7 +641,7 @@
           return `<div class="tier"><span><b>${n}</b> · ${dur}</span><span class="o">${odds}%</span><span class="p">${isFinite(tok) ? fmt(tok) + ' PRIMORDIAL' : '–'}</span><button class="go" data-f="send" data-t="${t}" data-c="${c.id}" data-a="${tok}" ${FS.busy || !isFinite(tok) ? 'disabled' : ''}>Send</button></div>`;
         }).join('') + '</div>';
         if (sp.pop <= Primordial.FIELD.floor) html += `<div class="note warn">Only ${sp.pop} left. Hunters have stopped chasing this species; a catch could help end it.</div>`;
-        html += `<div class="note">Odds are the chance of a catch over the whole expedition, from this creature's genes. Caught: 50% burned, 50% to the Wild Reserve. Escaped: 95% back. Lost (it died or was caught first): 100% back.</div>`;
+        html += `<div class="note">Odds are the chance of a catch over the whole expedition, from this creature's genes. Caught: all of it goes to the Wild Reserve, which pays specimen holders. Escaped: 95% back. Lost (it died or was caught first): 100% back.</div>`;
       }
     }
     if (FS.msg) html += `<div class="note">${FS.msg}</div>`;

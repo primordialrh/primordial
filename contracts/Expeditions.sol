@@ -10,17 +10,15 @@ interface IERC20Min {
 /// @title Primordial Field Season: expeditions and the Wild Reserve
 /// @notice A player locks PRIMORDIAL to send an expedition after one living creature. The world (replayable by
 ///         anyone) decides the outcome; the sequencer settles it here:
-///           caught   50% burned, 50% to the Wild Reserve
-///           escaped   5% burned, 95% back to the player
+///           caught   100% to the Wild Reserve
+///           escaped   5% to the Wild Reserve, 95% back to the player
 ///           lost      100% back (the creature died, was caught first, or the expedition was not valid)
 ///         If an expedition is not settled within RECLAIM_AFTER, its player takes everything back.
 ///         Nobody can move escrowed tokens anywhere else: not the owner, not the sequencer. The reserve can only
 ///         leave through the rewards contract, at most DAILY_BPS of it per day.
 contract Expeditions {
-    address public constant DEAD = 0x000000000000000000000000000000000000dEaD;
     uint256 public constant BPS = 10_000;
-    uint256 public constant CAUGHT_BURN_BPS = 5_000;  // the rest goes to the Wild Reserve
-    uint256 public constant ESCAPE_BURN_BPS = 500;    // the rest goes back to the player
+    uint256 public constant ESCAPE_FEE_BPS = 500;     // kept for the Wild Reserve when a creature escapes; the rest goes back
     uint256 public constant DAILY_BPS = 200;          // the reserve pays out at most 2% a day
     uint64 public constant RECLAIM_AFTER = 3 days;    // the longest expedition is 8 hours
     uint8 public constant TIERS = 3;                  // Scout, Tracker, Deep expedition
@@ -38,11 +36,10 @@ contract Expeditions {
     uint256 public nextRef = 1;
     uint256 public reserve;                           // the Wild Reserve
     uint256 public escrowed;                          // tokens in open expeditions
-    uint256 public burned;                            // total sent to the dead address by this contract
     mapping(uint256 => Expedition) public expeditions;
 
     event ExpeditionSent(uint256 indexed ref, address indexed player, uint32 creature, uint8 tier, uint256 amount);
-    event ExpeditionSettled(uint256 indexed ref, Status outcome, uint256 burnedAmount, uint256 toReserve, uint256 refunded);
+    event ExpeditionSettled(uint256 indexed ref, Status outcome, uint256 toReserve, uint256 refunded);
     event ExpeditionReclaimed(uint256 indexed ref, uint256 refunded);
     event ReservePaid(address indexed to, uint256 amount, uint256 reserveAfter);
     event SequencerChanged(address sequencer);
@@ -104,24 +101,21 @@ contract Expeditions {
     /// @notice Settle finished expeditions with the outcomes the world produced. Outcomes: 2 caught, 3 escaped, 4 lost.
     function settle(uint256[] calldata refs, Status[] calldata outcomes) external only(sequencer) {
         if (refs.length != outcomes.length) revert LengthMismatch();
-        uint256 toBurn;
         for (uint256 i = 0; i < refs.length; i++) {
             Expedition storage e = expeditions[refs[i]];
             if (e.status != Status.Open) revert NotOpen(refs[i]);
             Status o = outcomes[i];
-            uint256 a = e.amount; uint256 b; uint256 r; uint256 back;
-            if (o == Status.Caught) { b = a * CAUGHT_BURN_BPS / BPS; r = a - b; }
-            else if (o == Status.Escaped) { b = a * ESCAPE_BURN_BPS / BPS; back = a - b; }
+            uint256 a = e.amount; uint256 r; uint256 back;
+            if (o == Status.Caught) { r = a; }
+            else if (o == Status.Escaped) { r = a * ESCAPE_FEE_BPS / BPS; back = a - r; }
             else if (o == Status.Lost) { back = a; }
             else revert BadOutcome();
             e.status = o;
             escrowed -= a;
             reserve += r;
-            toBurn += b;
             if (back > 0) _send(e.player, back);
-            emit ExpeditionSettled(refs[i], o, b, r, back);
+            emit ExpeditionSettled(refs[i], o, r, back);
         }
-        if (toBurn > 0) { burned += toBurn; _send(DEAD, toBurn); }
     }
 
     // ---------------------------------------------------------------- the Wild Reserve
