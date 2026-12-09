@@ -16,6 +16,7 @@
   'use strict';
   const POOL_MANAGER = '0x8366a39cc670b4001a1121b8f6a443a643e40951';
   const SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
+  const EXP_SENT = '0xd1f248bfeac3244d37824e2fb6ccb5ce6d23b46e3e3f5202d0026aa2feaadd16'; // Field Season: ExpeditionSent
   const TPD = 1500, STEP_MS = 86400000 / TPD;
   const word = (data, i) => '0x' + data.slice(2 + i * 64, 2 + (i + 1) * 64);
   const i128 = w => { let v = BigInt('0x' + w.slice(-32)); if (v >= (1n << 127n)) v -= (1n << 128n); return v; };
@@ -57,18 +58,22 @@
     const b0 = await blockAt(rpc, t0, lo0, head, cache), b1 = await blockAt(rpc, t1, b0, head, cache) - 1;
     log(`  day ${day}: blocks ${b0} to ${b1}`);
 
-    // every swap in the pool during the window
-    const swaps = [];
-    for (let from = b0, range = 5000; from <= b1;) {
-      const to = Math.min(b1, from + range - 1);
-      let got;
-      try { got = await rpc.logs({ address: POOL_MANAGER, fromBlock: hex(from), toBlock: hex(to), topics: [SWAP, pool] }); }
-      catch (e) { if (range > 100) { range = Math.floor(range / 2); continue; } throw e; }
-      swaps.push(...got); from = to + 1;
-    }
+    // every swap in the pool during the window (and, in Field Season, every expedition sent)
+    const scan = async (address, topics) => {
+      const out = [];
+      for (let from = b0, range = 5000; from <= b1;) {
+        const to = Math.min(b1, from + range - 1);
+        let got;
+        try { got = await rpc.logs({ address, fromBlock: hex(from), toBlock: hex(to), topics }); }
+        catch (e) { if (range > 100) { range = Math.floor(range / 2); continue; } throw e; }
+        out.push(...got); from = to + 1;
+      }
+      return out;
+    };
+    const stamp = async l => { const n = parseInt(l.blockNumber, 16); return l.blockTimestamp && parseInt(l.blockTimestamp, 16) > 0 ? parseInt(l.blockTimestamp, 16) : (cache.has(n) ? cache.get(n) : (cache.set(n, await rpc.blockTs(n)), cache.get(n))); };
+    const swaps = await scan(POOL_MANAGER, [SWAP, pool]);
     for (const l of swaps) {
-      const n = parseInt(l.blockNumber, 16);
-      l._ts = l.blockTimestamp && parseInt(l.blockTimestamp, 16) > 0 ? parseInt(l.blockTimestamp, 16) : (cache.has(n) ? cache.get(n) : (cache.set(n, await rpc.blockTs(n)), cache.get(n)));
+      l._ts = await stamp(l);
       const a0 = i128(word(l.data, 0)), a1 = i128(word(l.data, 1)); // currency0 = native ETH, currency1 = the token
       l._side = a1 > 0n ? 'b' : a1 < 0n ? 's' : null;
       l._eth = Number(a0 < 0n ? -a0 : a0) / 1e18;
@@ -103,8 +108,24 @@
         }
       });
     }
+    // Field Season: the feed's expeditions must be exactly the ExpeditionSent events, step by step and field by field
+    let nx = 0;
+    if (opts.expeditions) {
+      const xl = await scan(opts.expeditions, [EXP_SENT]);
+      const byK = new Map();
+      for (const l of xl) {
+        l._ts = await stamp(l); const k = Math.floor((l._ts * 1000 - genesisMs) / STEP_MS);
+        const x = [Number(BigInt(l.topics[1])), '0x' + l.topics[2].slice(-40).toLowerCase(), Number(BigInt(word(l.data, 0))), Number(BigInt(word(l.data, 1))), Number(BigInt(word(l.data, 2))) / 1e18];
+        (byK.get(k) || byK.set(k, []).get(k)).push([parseInt(l.blockNumber, 16), parseInt(l.logIndex, 16), x]);
+      }
+      for (let i = 0; i < TPD; i++) {
+        const k = day * TPD + i, mine = (feed[i] && feed[i].exp) || [], chain = (byK.get(k) || []).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(z => z[2]);
+        nx += chain.length;
+        if (JSON.stringify(mine) !== JSON.stringify(chain)) problems.push(`step ${k}: the feed's expeditions ${JSON.stringify(mine)} differ from the chain's ${JSON.stringify(chain)}`);
+      }
+    }
     const outside = swaps.length - real.length;
-    return { ok: !problems.length, day, blocks: [b0, b1], trades: feedTrades, swaps: real.length, ignored: outside, problems };
+    return { ok: !problems.length, day, blocks: [b0, b1], trades: feedTrades, swaps: real.length, expeditions: nx, ignored: outside, problems };
   }
 
   return { checkDay, rpcClient, POOL_MANAGER, SWAP };

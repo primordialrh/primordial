@@ -16,7 +16,8 @@
     "deploy": "node contracts/deploy.js",
     "verify:live": "node verify-live.js",
     "verify:feed": "node verify-live.js --check-feed",
-    "test:expeditions": "node contracts/test/run-expeditions.js"
+    "test:expeditions": "node contracts/test/run-expeditions.js",
+    "test:field": "node sequencer/test-field.js"
   },
   "license": "MIT",
   "dependencies": {

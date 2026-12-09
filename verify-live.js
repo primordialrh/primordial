@@ -67,8 +67,8 @@ const chainNextDay = async () => parseInt(await call('0x2d1558aa'), 16);
     console.log(`Checking the feed against pool ${latest.pool}`);
     const frpc = FC.rpcClient(RPC);
     for (const d of days) {
-      const r = await FC.checkDay({ rpc: frpc, feed: feed.get(d), day: d, genesisMs: world.genesisMs, pool: latest.pool, log: console.log });
-      console.log(`day ${String(d).padStart(2)}  ${r.ok ? 'FEED OK ' : 'FEED BAD'}  ${r.trades} trades in the feed, ${r.swaps} swaps in the pool`);
+      const r = await FC.checkDay({ rpc: frpc, feed: feed.get(d), day: d, genesisMs: world.genesisMs, pool: latest.pool, expeditions: world.expeditions || null, log: console.log });
+      console.log(`day ${String(d).padStart(2)}  ${r.ok ? 'FEED OK ' : 'FEED BAD'}  ${r.trades} trades in the feed, ${r.swaps} swaps in the pool${world.expeditions ? `, ${r.expeditions} expeditions` : ''}`);
       for (const p of r.problems.slice(0, 20)) console.log('          ' + p);
       if (r.problems.length > 20) console.log(`          ... and ${r.problems.length - 20} more`);
       if (!r.ok) feedBad++;
@@ -85,7 +85,7 @@ const chainNextDay = async () => parseInt(await call('0x2d1558aa'), 16);
     rand[d] = r;
   }
 
-  const w = new E.World({ seed: SEED, ticksPerDay: TPD, keepCheckpoints: 1, marketTick,
+  const w = new E.World({ seed: SEED, ticksPerDay: TPD, keepCheckpoints: 1, marketTick, rules: world.rules || {}, // Field Season rules, from the day they switch on
     vrf: d => { if (!rand[d]) throw new Error(`randomness for day ${d} is not available`); return PF.unhex(rand[d]); } });
   if (w.genesisHash !== undefined) console.log(`  genesis ${w.genesisHash}  (token ${world.token})\n`);
 

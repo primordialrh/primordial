@@ -25,7 +25,9 @@ const TOPIC = {
   launchHook: '0x85233385d7c2d337976a76494ae7c60c53442ad0843d53bbbcbe028bdc35c851',
   v4Initialize: '0xdd466e674ea557f56295e2d0218a125ea4b4f0f6f3307b95f85e6110838d6438',
   v4Swap: '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f',
-  transfer: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+  transfer: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
+  // Field Season: ExpeditionSent(uint256 indexed ref, address indexed player, uint32 creature, uint8 tier, uint256 amount)
+  expeditionSent: '0xd1f248bfeac3244d37824e2fb6ccb5ce6d23b46e3e3f5202d0026aa2feaadd16'
 };
 const DEFAULTS = {
   chainId: 4663,
@@ -80,6 +82,10 @@ function decodeSwap(log, ethIs0, dec, qdec = 18) {
   const side = tokD > 0n ? 'b' : 's';
   return { side, eth: Number(ethD < 0n ? -ethD : ethD) / 10 ** qdec, tokens: tokOf(tokD < 0n ? -tokD : tokD, dec) };
 }
+// an expedition as the world reads it: [ref, player, creature, tier, amount in whole-token units]
+function decodeExpedition(log, dec) {
+  return { ref: Number(u256(log.topics[1])), player: lc(addrOf(log.topics[2])), cid: Number(u256(word(log.data, 0))), tier: Number(u256(word(log.data, 1))), amount: tokOf(u256(word(log.data, 2)), dec) };
+}
 const round3 = x => Math.min(0.999, Math.max(0, Math.round(x * 1000) / 1000));
 const sig = x => x ? Number(x.toPrecision(8)) : 0;
 
@@ -130,12 +136,15 @@ class ChainFeed {
   /* opts: { rpc, token, dataDir, genesisMs?, ethUsd: async () => number, cfg } */
   constructor(opts) {
     this.rpc = opts.rpc; this.ethUsd = opts.ethUsd; this.cfg = Object.assign({}, DEFAULTS, opts.cfg);
+    this.expeditions = opts.expeditions ? lc(opts.expeditions) : null; // Field Season: the Expeditions contract, once deployed
     this.dir = path.join(opts.dataDir, 'feed'); fs.mkdirSync(this.dir, { recursive: true });
     this.stateFile = path.join(this.dir, 'feed-state.json');
     const st = fs.existsSync(this.stateFile) ? JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) : null;
     this.s = st || { token: lc(opts.token), decimals: 18, curve: null, launchBlock: null, genesisMs: opts.genesisMs || null,
       version: null, pool: null, ethIs0: true, quote: ZERO, qdec: 18, qkind: 'eth', scanned: null, final: -1, bal: {}, pend: [], pendT: [], price: 0, protocol: [] };
     if (lc(opts.token) !== this.s.token) throw new Error('data folder belongs to another token: ' + this.s.token);
+    if (!this.s.pendX) this.s.pendX = [];
+    // an Expeditions contract added later: its events are scanned from the next unscanned block (it only accepts expeditions after it opens)
     this.byDay = new Map(); this.blockTs = new Map(); this.txFrom = new Map();
     this.log = opts.log || console.log;
   }
@@ -285,8 +294,16 @@ class ChainFeed {
         ev.push(x);
       }
     }
+    // 5. Field Season: expeditions sent this window, placed in the step their block falls in, like trades
+    const xs = [];
+    if (this.expeditions) {
+      const xl = await this.rpc.logs({ address: this.expeditions, fromBlock: F(from), toBlock: F(to), topics: [TOPIC.expeditionSent] });
+      await this._stamp(xl);
+      xl.sort((x, y) => parseInt(x.blockNumber, 16) - parseInt(y.blockNumber, 16) || parseInt(x.logIndex, 16) - parseInt(y.logIndex, 16));
+      for (const l of xl) { const at = (l._ts * 1000 - s.genesisMs) / c.stepMs; if (at < 0) continue; const x = decodeExpedition(l, s.decimals); x.k = Math.floor(at); x.tx = l.transactionHash; xs.push(x); }
+    }
     // nothing above changed the saved state except the pool discovery; commit this window's results together
-    s.pendT.push(...tr);
+    s.pendT.push(...tr); s.pendX.push(...xs);
     if (pool && !s.pool) { s.pool = pool; s.ethIs0 = ethIs0; }
     // place each trade in its step, in chain order
     ev.sort((x, y) => parseInt(x.l.blockNumber, 16) - parseInt(y.l.blockNumber, 16) || parseInt(x.l.logIndex, 16) - parseInt(y.l.logIndex, 16));
@@ -315,6 +332,8 @@ class ChainFeed {
     const r = reading(k, mine, { price: s.price, holders: this._holders() });
     if (s.qkind === 'eth') r.ethUsd = Math.round(ethUsd * 100) / 100;
     if (mine.length) r.tx = [...new Set(mine.map(t => t.tx))];
+    const xm = s.pendX.filter(x => x.k === k); s.pendX = s.pendX.filter(x => x.k > k);
+    if (xm.length) { r.exp = xm.map(x => [x.ref, x.player, x.cid, x.tier, x.amount]); r.xtx = xm.map(x => x.tx); } // only present when there are any: older readings are unchanged
     const day = Math.floor(k / 1500), f = path.join(this.dir, `day-${day}.json`);
     const arr = this.byDay.get(day) || (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : []);
     arr[k - day * 1500] = r; this.byDay.set(day, arr);
@@ -353,4 +372,4 @@ function ethUsdSource({ rpc, aggregator, url, fetchImpl }) {
   };
 }
 
-module.exports = { ChainFeed, rpcClient, ethUsdSource, TOPIC, DEFAULTS, _test: { decodeCurve, decodeSwap, reading, fields, i128 } };
+module.exports = { ChainFeed, rpcClient, ethUsdSource, TOPIC, DEFAULTS, _test: { decodeCurve, decodeSwap, decodeExpedition, reading, fields, i128 } };

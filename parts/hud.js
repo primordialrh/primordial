@@ -38,7 +38,7 @@
     lines.push(`1  start state   ${(cp.length / 1024).toFixed(0)} KB, sha256 ${sh(prev)}  ${mark(prev, prevWant)} ${k ? 'equals day ' + (k - 1) + "'s committed hash" : 'equals the genesis hash'}`);
     const seed = PF.hex(PF.sha256(PF.concat(PF.unhex(prev), PF.unhex(rec.vrf))));
     lines.push(`2  day seed      sha256(${sh(prev)} ‖ vrf ${sh(rec.vrf)}) = ${sh(seed)}  ${mark(seed, rec.seed)}`);
-    const r = World.restore(cp, LIVE.on ? { vrf: w.vrf, marketTick: w.marketTick } : undefined);
+    const r = World.restore(cp, LIVE.on ? { vrf: w.vrf, marketTick: w.marketTick, rules: LIVE.rules } : undefined);
     verifying = { k, done: 0 };
     lines.push(`3  replay        0 / ${fmt(TPD)} ticks`); out(); renderLedger(true);
     const chunk = () => {
@@ -151,7 +151,7 @@
      real world: the launch time as genesis, the token's real trades (the published feed) as the market, and each
      day's on-chain randomness as its seed. It never runs ahead of what is published, so it lands on exactly the
      state the sequencer seals and commits. Without the server it falls back to the simulated preview. */
-  const LIVE = { on: false, token: null, final: -1, rand: {}, days: new Map(), checked: {} };
+  const LIVE = { on: false, token: null, final: -1, rand: {}, days: new Map(), checked: {}, rules: {} };
   const firstMissingDay = () => { let d = 0; while (LIVE.rand[d]) d++; return d; };
   const liveTick = () => {
     let t = Math.max(0, Math.floor((Date.now() - SEASON_START) / MS_PER_TICK));
@@ -171,7 +171,7 @@
   async function liveInit() {
     let wj; try { wj = await getJSON('/world/world.json'); } catch (e) { return false; }
     if (!wj || !wj.genesisMs || !wj.token) return false;
-    LIVE.on = true; LIVE.token = wj.token; LIVE.showToken = !!wj.showToken; LIVE.trade = wj.trade || null; SEASON_START = wj.genesisMs;
+    LIVE.on = true; LIVE.token = wj.token; LIVE.showToken = !!wj.showToken; LIVE.trade = wj.trade || null; LIVE.rules = wj.rules || {}; SEASON_START = wj.genesisMs;
     const ld = $('loading');
     for (;;) { try { await livePoll(); } catch (e) { console.warn('live feed', e); } if (LIVE.rand[0]) break; if (ld) ld.textContent = 'Waiting for the first day\u2019s on-chain randomness…'; await new Promise(r => setTimeout(r, 5000)); }
     setInterval(() => livePoll().catch(e => console.warn('live feed', e)), 10000);
@@ -186,7 +186,7 @@
   }
   function start(seed) {
     curSeed = seed;
-    w = LIVE.on ? new World({ ticksPerDay: TPD, seed, keepCheckpoints: 30, marketTick: liveMarket, vrf: d => { const r = LIVE.rand[d]; if (!r) throw new Error('randomness for day ' + d + ' not published yet'); return PF.unhex(r); } })
+    w = LIVE.on ? new World({ ticksPerDay: TPD, seed, keepCheckpoints: 30, marketTick: liveMarket, rules: LIVE.rules, vrf: d => { const r = LIVE.rand[d]; if (!r) throw new Error('randomness for day ' + d + ' not published yet'); return PF.unhex(r); } })
       : new World({ ticksPerDay: TPD, seed, keepCheckpoints: 30 });
     w.onDay = onDay; txq.length = 0; verified.clear(); verifying = null; ledgerDirty = true;
     $('sRoot').textContent = 'sealing day 0…';

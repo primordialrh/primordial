@@ -834,7 +834,7 @@
     for (const c of this.creatures) if (!c.dead) byId.set(c.id, c);
     // 1. new player expeditions, from the reading of step t-2 (sent on-chain, published in the feed)
     const k = this.tick - 2;
-    if (k >= f.opened - 2) {
+    if (k >= 0 && k >= f.opened - 2) {
       const r = this.marketTick(k);
       for (const e of (r && r.exp) || []) {
         const [ref, wallet, cid, tier, amount] = e, c = byId.get(cid);

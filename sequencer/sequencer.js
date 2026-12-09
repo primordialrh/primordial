@@ -20,16 +20,21 @@ const PF = E.Proof;
 const SEASON_SEED = 7, TPD = 1500, DAYS = Infinity, MS_PER_TICK = 86400000 / TPD;
 const GAS = { commitDay: 146000, batchPerDay: 119000, batchBase: 27000, request: 100000, vrfOverhead: 405000, vrfCallback: 100000, vrfMinEth: 0.000025 };
 
+// Field Season: the day its rules switch on (sunrise), from the environment. Unset = never (the world as before).
+const RULES = process.env.FIELD_SEASON_DAY !== undefined && process.env.FIELD_SEASON_DAY !== '' ? { field: +process.env.FIELD_SEASON_DAY } : {};
+const OUTCOME = { caught: 2, escaped: 3, lost: 4 }; // Expeditions.Status
 const args = process.argv.slice(2), flag = n => args.includes('--' + n), opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
 
 class Sequencer {
-  constructor({ chain, now, start, dataDir, cfg, log, market, marketFinal }) {
+  constructor({ chain, now, start, dataDir, cfg, log, market, marketFinal, rules }) {
     // market: k -> reading (live feed); marketFinal: () -> last step whose reading is final. Both absent = simulated market.
     Object.assign(this, { chain, now, start, dataDir, market, marketFinal, cfg: Object.assign({}, DEFAULTS, cfg), log: log || console.log });
     fs.mkdirSync(path.join(dataDir, 'days'), { recursive: true });
     this.stateFile = path.join(dataDir, 'sequencer-state.json');
     const st = fs.existsSync(this.stateFile) ? JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) : { pending: [], lastRandomDay: -1 };
     this.pending = st.pending; this.lastRandomDay = st.lastRandomDay;
+    this.rules = rules || RULES;
+    this.toSettle = st.toSettle || []; this.doneIdx = 0; this.settleWaitSince = st.settleWaitSince || 0; // Field Season: finished player expeditions to settle on-chain
     this.rand = new Map();
     this.world = this._loadWorld();
   }
@@ -45,7 +50,7 @@ class Sequencer {
       this.log(`resuming from ${last}`);
     } else {
       // placeholder randomness for construction; the real day-0 seed is applied when the VRF answers
-      w = new E.World({ seed: SEASON_SEED, ticksPerDay: TPD, keepCheckpoints: 2, vrf: () => new Uint8Array(32), marketTick: this.market });
+      w = new E.World({ seed: SEASON_SEED, ticksPerDay: TPD, keepCheckpoints: 2, vrf: () => new Uint8Array(32), marketTick: this.market, rules: this.rules });
       fs.writeFileSync(path.join(this.dataDir, 'genesis.json'), JSON.stringify({ seed: SEASON_SEED, ticksPerDay: TPD, genesisHash: w.genesisHash }, null, 2));
       this.genesisPending = true; // day 0's seed is applied once its randomness arrives
     }
@@ -59,11 +64,20 @@ class Sequencer {
     fs.writeFileSync(path.join(this.dataDir, 'days', `day-${d}.state.json`), stateJSON);
     const pub = { day: d, seed: rec.seed, vrf: rec.vrf, prev: rec.prev, stateHash: rec.stateHash, speciesRoot: rec.speciesRoot, fossilRoot: rec.fossilRoot, pop: rec.pop, living: rec.living, fossils: rec.fossils,
       species: rec.speciesData, fossilIds: rec.fossilIds, fossilLeaves: rec.fossilLeaves.map(PF.hex) };
+    if (rec.captureRoot) { pub.captureRoot = rec.captureRoot; pub.captures = rec.captures; pub.captureLeaves = rec.captureLeaves.map(PF.hex); pub.expeditions = rec.expeditions; this._harvest(rec.expeditions); this.doneIdx = 0; }
     fs.writeFileSync(path.join(this.dataDir, 'days', `day-${d}.record.json`), JSON.stringify(pub));
     this.pending.push(d);
     this.log(`  day ${d} sealed · ${rec.stateHash.slice(0, 14)}… · ${rec.pop} alive · ${rec.living} species`);
   }
-  _save() { fs.writeFileSync(this.stateFile, JSON.stringify({ pending: this.pending, lastRandomDay: this.lastRandomDay })); }
+  _save() { fs.writeFileSync(this.stateFile, JSON.stringify({ pending: this.pending, lastRandomDay: this.lastRandomDay, toSettle: this.toSettle, settleWaitSince: this.settleWaitSince })); }
+  // finished player expeditions ([ref, creature, outcome, tick]) since the last look; each settled once (the chain refuses a second time)
+  _harvest(done) {
+    for (let i = this.doneIdx; i < done.length; i++) {
+      const [ref, , outcome] = done[i];
+      if (ref > 0 && !this.toSettle.some(x => x[0] === ref)) this.toSettle.push([ref, OUTCOME[outcome]]);
+    }
+    this.doneIdx = done.length;
+  }
 
   async tick() {
     const target = Math.min(DAYS * TPD, Math.max(0, Math.floor((this.now() - this.start) / MS_PER_TICK)));
@@ -88,7 +102,7 @@ class Sequencer {
     if (!this.world) {
       const s = JSON.parse(this.resumeJSON), nextDay = s.tick / TPD;
       if (!this.rand.has(nextDay)) { this.log(`  waiting for day ${nextDay} randomness`); return; }
-      this.world = E.World.restore(this.resumeJSON, { vrf: d => this._vrf(d), marketTick: this.market }); this._hook(this.world);
+      this.world = E.World.restore(this.resumeJSON, { vrf: d => this._vrf(d), marketTick: this.market, rules: this.rules }); this._hook(this.world);
     }
     if (this.genesisPending) {
       if (!this.rand.has(0)) { this.log('  waiting for day 0 randomness'); return; }
@@ -100,7 +114,18 @@ class Sequencer {
       // live: step t applies the market reading of step t-2, so it waits until that reading is final
       if (this.marketFinal && w.tick - 1 > this.marketFinal()) break; // the next step reads reading (tick + 1) - 2
       w.step();
+      if (w.field) this._harvest(w.field.done);
     }
+    // 4. Field Season: settle finished expeditions on-chain, in batches (at least every 5 minutes, or 25 at a time)
+    if (this.toSettle.length && this.chain.settle) {
+      if (!this.settleWaitSince) this.settleWaitSince = this.now();
+      if (this.toSettle.length >= 25 || this.now() - this.settleWaitSince >= 300000) {
+        const batch = this.toSettle.slice(0, 50);
+        await this.chain.settle(batch);
+        this.toSettle = this.toSettle.slice(batch.length); this.settleWaitSince = this.toSettle.length ? this.now() : 0;
+      }
+    }
+    this._save();
     return { tick: w.tick, day: w.day() };
   }
 }
@@ -121,6 +146,8 @@ function fakeChain(gasSeries, clockDay, log) {
       rand.set(d, PF.hex(PF.sha256(PF.utf8('simulated-vrf/primordial/season-1/' + SEASON_SEED + '/' + d))));
       log(`  → requestDayRandomness(${d}) at ${gwei} gwei`);
     },
+    settled: [],
+    async settle(batch) { this.settled.push(...batch); pay(60000 + 30000 * batch.length, gasAt()); log(`  → settle ${batch.length} expedition(s)`); },
     async commit(recs, gwei) {
       const gas = recs.length === 1 ? GAS.commitDay : GAS.batchBase + GAS.batchPerDay * recs.length;
       pay(gas, gwei); cost.commitTxs++; cost.days += recs.length;
@@ -156,7 +183,16 @@ function liveChain() {
       const tx = recs.length === 1 ? await rec.commitDay(...row(recs[0])) : await rec.commitDays(recs.map(row));
       await tx.wait(); console.log(`  → commit ${recs.map(r => r.day).join(', ')} ${tx.hash}`);
     },
-    async genesisHash() { return rec.genesisHash(); }
+    async genesisHash() { return rec.genesisHash(); },
+    // Field Season: settle with the world's outcomes, skipping any the chain no longer has open (already settled or reclaimed)
+    settle: process.env.EXPEDITIONS ? async batch => {
+      const ex = new ethers.Contract(process.env.EXPEDITIONS, ['function expeditions(uint256) view returns (address,uint96,uint32,uint8,uint64,uint8)', 'function settle(uint256[],uint8[])'], signer);
+      const open = [];
+      for (const [ref, o] of batch) { const e = await ex.expeditions(ref); if (Number(e[5]) === 1) open.push([ref, o]); }
+      if (!open.length) return;
+      const tx = await ex.settle(open.map(x => x[0]), open.map(x => x[1])); await tx.wait();
+      console.log(`  → settled ${open.length} expedition(s) ${tx.hash}`);
+    } : undefined
   };
 }
 
@@ -191,14 +227,15 @@ async function main() {
   if (process.env.TOKEN) {
     const { ChainFeed, rpcClient, ethUsdSource } = require('./chainfeed.js');
     const rpc = rpcClient(process.env.RPC_URL);
-    feed = await new ChainFeed({ rpc, token: process.env.TOKEN, dataDir, genesisMs: process.env.WORLD_START ? Date.parse(process.env.WORLD_START) : null,
+    feed = await new ChainFeed({ rpc, token: process.env.TOKEN, expeditions: process.env.EXPEDITIONS || null, dataDir, genesisMs: process.env.WORLD_START ? Date.parse(process.env.WORLD_START) : null,
       ethUsd: ethUsdSource({ rpc, aggregator: process.env.ETH_USD_FEED, url: process.env.ETH_USD_URL }) }).init();
     await feed.poll();
   }
   const start = feed ? feed.genesisMs : Date.parse(process.env.WORLD_START || process.env.SEASON_START || '');
   if (!start) throw new Error('WORLD_START is not set (ISO time), and no TOKEN to take genesis from');
   fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(path.join(dataDir, 'world.json'), JSON.stringify({ genesisMs: start, token: feed ? feed.s.token : null, msPerStep: MS_PER_TICK, showToken: process.env.SHOW_TOKEN === '1', trade: process.env.TRADE_URL || null }, null, 2));
+  fs.writeFileSync(path.join(dataDir, 'world.json'), JSON.stringify({ genesisMs: start, token: feed ? feed.s.token : null, msPerStep: MS_PER_TICK, showToken: process.env.SHOW_TOKEN === '1', trade: process.env.TRADE_URL || null,
+    ...(RULES.field !== undefined ? { rules: RULES, expeditions: process.env.EXPEDITIONS || null } : {}) }, null, 2));
   const seq = new Sequencer({ chain, now: Date.now, start, dataDir, cfg: {}, market: feed ? k => feed.tick(k) : undefined, marketFinal: feed ? () => feed.finalThrough : undefined });
   if (seq.world && seq.world.tick === 0) {
     const onchain = await chain.genesisHash();
