@@ -51,9 +51,10 @@ The sequencer (`sequencer/`) runs the one official world in real time. `sequence
 ```
 node verify-live.js            # every day committed so far
 node verify-live.js --day 3    # one day
+node verify-live.js --check-feed   # also check the feed against the pool on-chain
 ```
 
-It reads each day's randomness and committed hashes from the FossilRecord contract, takes the trades from the public feed at `primordialrh.com/world/feed/`, replays from genesis with this repo's `engine.js`, and compares. The feed is needed because one input is not on-chain: the ETH/USD price used to value each step's trades (recorded in every reading). Every trade in the feed carries its transaction hash, so any of them can be checked against the pool on-chain. Change a single trade and the day's hash no longer matches.
+It reads each day's randomness and committed hashes from the FossilRecord contract, takes the trades from the public feed at `primordialrh.com/world/feed/`, replays from genesis with this repo's `engine.js`, and compares. The feed is needed because one input is not on-chain: the ETH/USD price used to value each step's trades (recorded in every reading). Every trade in the feed carries its transaction hash, so any of them can be checked against the pool on-chain, and `--check-feed` does exactly that for every trade of every day (`feedcheck.js`): it reads all Swap events of the token's Uniswap v4 pool over the day's time window and requires the feed to hold the same trades, in the same steps, with the same side and the same dollar size at the recorded ETH/USD price. Nothing can be added, left out or resized without failing it. Change a single trade and the day's hash no longer matches.
 
 ## Real time
 

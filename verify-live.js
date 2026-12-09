@@ -4,6 +4,7 @@
    Usage:
      node verify-live.js                 verify every day that has been committed on-chain
      node verify-live.js --day 3         verify one day
+     node verify-live.js --check-feed    also check the trade feed against the pool's swaps on-chain
    Options:
      --site   https://primordialrh.com             where the public trade feed is published
      --rpc    https://rpc.mainnet.chain.robinhood.com
@@ -16,6 +17,8 @@
        because the dollar price is not on-chain. Every trade in it is a real swap in the token's pool,
        with its transaction hash, so you can check any of them on-chain.
      - It replays the day from genesis and compares the full-state hash with the one committed on-chain.
+   With --check-feed it also checks the feed itself against the chain (feedcheck.js): every trade in it is a real
+   swap in the token's pool, in the right step, with the right side and size, and no swap is left out.
    Needs Node 18+ and nothing else. */
 const E = require('./engine.js'), PF = require('./proof.js');
 
@@ -25,6 +28,7 @@ const RPC = arg('rpc', 'https://rpc.mainnet.chain.robinhood.com');
 const RECORD = arg('record', '0x68e69a54d12dFD11087729A21EBB9040287Ea421');
 const ONLY = arg('day') === undefined ? null : +arg('day');
 const OFFCHAIN = process.argv.includes('--no-chain'); // testing only: compare with the site's published records instead
+const CHECK_FEED = process.argv.includes('--check-feed');
 const SEED = 7, TPD = 1500;
 
 const getJSON = async p => { const r = await fetch(SITE + p); if (!r.ok) throw new Error(`${p}: HTTP ${r.status}`); return r.json(); };
@@ -55,6 +59,23 @@ const chainNextDay = async () => parseInt(await call('0x2d1558aa'), 16);
   for (let d = 0; d <= last; d++) feed.set(d, await getJSON(`/world/feed/day-${d}.json`));
   const marketTick = k => { const d = Math.floor(k / TPD), r = feed.get(d) && feed.get(d)[k - d * TPD]; if (!r) throw new Error(`feed reading ${k} is missing`); return r; };
 
+  // the feed itself, against the token's pool on-chain
+  let feedBad = 0;
+  if (CHECK_FEED && !OFFCHAIN) {
+    const FC = require('./feedcheck.js'), latest = await getJSON('/world/feed/latest.json');
+    if (!latest.pool) throw new Error('the site does not publish the pool id yet');
+    console.log(`Checking the feed against pool ${latest.pool}`);
+    const frpc = FC.rpcClient(RPC);
+    for (const d of days) {
+      const r = await FC.checkDay({ rpc: frpc, feed: feed.get(d), day: d, genesisMs: world.genesisMs, pool: latest.pool, log: console.log });
+      console.log(`day ${String(d).padStart(2)}  ${r.ok ? 'FEED OK ' : 'FEED BAD'}  ${r.trades} trades in the feed, ${r.swaps} swaps in the pool`);
+      for (const p of r.problems.slice(0, 20)) console.log('          ' + p);
+      if (r.problems.length > 20) console.log(`          ... and ${r.problems.length - 20} more`);
+      if (!r.ok) feedBad++;
+    }
+    console.log('');
+  }
+
   // randomness: from the chain (the site's copy is only compared, never used, unless --no-chain)
   const rand = {}, site = await getJSON('/world/rand.json').catch(() => ({}));
   for (let d = 0; d <= last + 1; d++) {
@@ -78,6 +99,6 @@ const chainNextDay = async () => parseInt(await call('0x2d1558aa'), 16);
     same ? ok++ : bad++;
     console.log(`day ${String(d).padStart(2)}  ${same ? 'MATCH   ' : 'MISMATCH'}  state ${mine.stateHash}  pop ${mine.pop}${same ? '' : `\n          on record ${theirs.stateHash}`}`);
   }
-  console.log(`\n${ok} day(s) match${bad ? `, ${bad} DO NOT` : ''}.`);
-  process.exit(bad ? 1 : 0);
+  console.log(`\n${ok} day(s) match${bad ? `, ${bad} DO NOT` : ''}.${CHECK_FEED && !OFFCHAIN ? (feedBad ? ` The feed does not match the chain on ${feedBad} day(s).` : ' The feed matches the chain.') : ''}`);
+  process.exit(bad || feedBad ? 1 : 0);
 })().catch(e => { console.error('error:', e.message); process.exit(2); });

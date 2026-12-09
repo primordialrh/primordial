@@ -7,6 +7,8 @@ Real-time evolution. The market is the weather. Every day proven on-chain.</p>
 
 <p align="center"><a href="https://primordialrh.com">primordialrh.com</a> · <a href="https://x.com/primordialrh">@primordialrh</a></p>
 
+<p align="center"><a href="https://heyresearch.xyz/project/primordial"><img src="https://heyresearch.xyz/api/badge/primordial" width="330" alt="Primordial on HEY Research Lab"></a></p>
+
 ![Primordial](assets/banner.png)
 
 ---
@@ -28,9 +30,14 @@ Age I runs 90 days: eleven eras, five catastrophes, land rising on day 30. Then 
 git clone <this repo> && cd primordial
 node verify-live.js              # replay every committed day and compare with Robinhood Chain
 node verify-live.js --day 0      # one day
+node verify-live.js --check-feed # also check the trade feed against the pool's swaps on-chain
 ```
 
 Node 18+ and nothing else. The verifier reads each day's randomness and committed hashes straight from the contract, pulls the trades from the public feed, replays from genesis with this repo's `engine.js`, and prints `MATCH` or `MISMATCH`. Change a single trade and the hash changes.
+
+With `--check-feed` it also checks the feed itself against the chain: every trade in it is a real swap in the token's pool, in the right step, with the right side and size, and no swap is left out. The one input that stays off-chain is the ETH/USD price recorded with each step.
+
+Day 0 was committed at block 133,565,154 with state hash `0xac7f24db…a27b8f18`. Replayed independently: `MATCH`, and all 450 of its trades match the pool on-chain.
 
 The full scheme (seeds, state hashes, species and fossil Merkle roots, disputes) is in **[PROOF.md](PROOF.md)**.
 
@@ -65,6 +72,7 @@ Robinhood Chain mainnet. The token trades in a Uniswap v4 pool (Pons V3, paired 
 | `server/` | Serves the site and the public world data, and keeps the sequencer running. |
 | `contracts/` | `FossilRecord`, the D20 randomness adapter, `SpeciesRegistry`, the deploy script and tests. |
 | `verify-live.js` | Independent replay of the live world against the chain. |
+| `feedcheck.js` | Checks the published trade feed against the token's pool swaps on-chain (`verify-live.js --check-feed`). |
 | `verify.js`, `rehearse.js` | Replay and rehearse the preview world (simulated market) from any seed. |
 
 ## Run it locally
